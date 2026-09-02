@@ -137,6 +137,7 @@ def create_app(config_name='development'):
     with app.app_context():
         from .routes import auth_bp, student_bp, courses_bp, admin_bp, team_rooms_bp, battles_bp, library_bp, revision_bp, ai_twin_bp
         from . import models
+        
 
         app.register_blueprint(auth_bp, url_prefix='/api/auth')
         app.register_blueprint(student_bp, url_prefix='/api/student')

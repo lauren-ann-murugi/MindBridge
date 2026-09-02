@@ -24,3 +24,109 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.battle-search-form {
+  --battle-search-input-text-color: #fff;
+  --battle-search-input-bg-color: #000;
+  --battle-search-text-color: #949faa;
+  --battle-search-active-color: #1b9bee;
+  --battle-search-width: min(320px, 100%);
+  --battle-search-inline-padding: 1.2em;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  width: var(--battle-search-width);
+  position: relative;
+  isolation: isolate;
+}
+
+.battle-search-fancy-bg {
+  position: absolute;
+  width: 100%;
+  inset: 0;
+  background: #000;
+  border: 1px solid #fff;
+  border-radius: 30px;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  box-shadow: rgba(0, 0, 0, 0.16) 0 1px 4px;
+}
+
+.battle-search-form label {
+  width: 100%;
+  height: 40px;
+  padding: 0.8em var(--battle-search-inline-padding);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+
+.battle-search-icon,
+.battle-search-close {
+  position: absolute;
+}
+
+.battle-search-icon {
+  left: var(--battle-search-inline-padding);
+  width: 17px;
+  color: var(--battle-search-text-color);
+}
+
+.battle-search-input {
+  color: var(--battle-search-input-text-color);
+  width: 100%;
+  margin-inline: min(2em, calc(var(--battle-search-inline-padding) + 0.9rem));
+  background: none;
+  border: none;
+  font: inherit;
+}
+
+.battle-search-input:focus {
+  outline: none;
+}
+
+.battle-search-input::placeholder {
+  color: var(--battle-search-text-color);
+}
+
+.battle-search-close {
+  right: var(--battle-search-inline-padding);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  padding: 0.1em;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: var(--battle-search-active-color);
+  opacity: 0;
+  visibility: hidden;
+  cursor: pointer;
+}
+
+.battle-search-input:not(:placeholder-shown) ~ .battle-search-close {
+  opacity: 1;
+  visibility: visible;
+}
+
+.waiting-room-layout {
+  display: grid;
+  gap: 0;
+}
+
+@media (max-width: 900px) {
+  .waiting-room-layout {
+    grid-template-columns: 1fr !important;
+  }
+
+  .waiting-room-layout > :first-child {
+    position: relative !important;
+    top: auto !important;
+    height: 42vh !important;
+    min-height: 260px !important;
+  }
+}

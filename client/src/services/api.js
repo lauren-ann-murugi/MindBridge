@@ -247,7 +247,7 @@ async function request(method, path, body = null, config = {}) {
   
   let token = null
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('token') || localStorage.getItem('mb_token')
+    token = localStorage.getItem('mb_token')
   }
 
   const headers = {

@@ -236,6 +236,9 @@ export default function Landing() {
     }
   }
 
+  const handleStudentLogin = () => router.push('/login')
+  const handleAdminLogin = () => router.push('/admin-login')
+
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: `
@@ -358,16 +361,29 @@ export default function Landing() {
                 ))}
               </motion.div>
 
-              <motion.button
-                initial={{ opacity:0, x:20 }} animate={{ opacity:1, x:0 }}
-                transition={{ duration:0.6, delay:0.15 }}
-                whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
-                className="lg-border cta-pulse"
-                style={{ ...LIQUID_GLASS_STYLE, borderRadius:'9999px', padding:'.6rem 1.5rem', fontSize:'.8125rem', color:'#fff', background:'transparent', border:'none', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
-                onClick={() => router.push('/login')}
-              >
-                Begin Journey
-              </motion.button>
+              <div style={{ display:'flex', alignItems:'center', gap:'0.75rem' }}>
+                <motion.button
+                  initial={{ opacity:0, x:20 }} animate={{ opacity:1, x:0 }}
+                  transition={{ duration:0.6, delay:0.15 }}
+                  whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
+                  className="lg-border cta-pulse"
+                  style={{ ...LIQUID_GLASS_STYLE, borderRadius:'9999px', padding:'.6rem 1.2rem', fontSize:'.8125rem', color:'#fff', background:'transparent', border:'none', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
+                  onClick={handleStudentLogin}
+                >
+                  Student Login
+                </motion.button>
+
+                <motion.button
+                  initial={{ opacity:0, x:20 }} animate={{ opacity:1, x:0 }}
+                  transition={{ duration:0.6, delay:0.2 }}
+                  whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
+                  className="lg-border cta-pulse"
+                  style={{ ...LIQUID_GLASS_STYLE, borderRadius:'9999px', padding:'.6rem 1.2rem', fontSize:'.8125rem', color:'#fff', background:'rgba(59,130,246,0.08)', border:'1px solid rgba(96,165,250,0.28)', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
+                  onClick={handleAdminLogin}
+                >
+                  Admin Login
+                </motion.button>
+              </div>
             </div>
           </motion.nav>
 
@@ -393,17 +409,31 @@ export default function Landing() {
             </motion.p>
 
             {/* CTA */}
-            <motion.button
-              initial={{ opacity:0, y:24, filter:'blur(6px)' }}
-              animate={{ opacity:1, y:0,  filter:'blur(0px)' }}
-              transition={{ duration:0.85, ease:[0.16,1,0.3,1], delay:1.25 }}
-              whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
-              className="lg-border cta-pulse"
-              style={{ ...LIQUID_GLASS_STYLE, marginTop:'3rem', borderRadius:'9999px', padding:'1.2rem 3.75rem', fontSize:'1rem', color:'#fff', background:'transparent', border:'none', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
-              onClick={() => router.push('/login')}
-            >
-              Begin Journey →
-            </motion.button>
+            <div style={{ display:'flex', gap:'1rem', flexWrap:'wrap', justifyContent:'center', marginTop:'3rem' }}>
+              <motion.button
+                initial={{ opacity:0, y:24, filter:'blur(6px)' }}
+                animate={{ opacity:1, y:0,  filter:'blur(0px)' }}
+                transition={{ duration:0.85, ease:[0.16,1,0.3,1], delay:1.25 }}
+                whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
+                className="lg-border cta-pulse"
+                style={{ ...LIQUID_GLASS_STYLE, borderRadius:'9999px', padding:'1.2rem 2.25rem', fontSize:'1rem', color:'#fff', background:'transparent', border:'none', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
+                onClick={handleStudentLogin}
+              >
+                Student Login →
+              </motion.button>
+
+              <motion.button
+                initial={{ opacity:0, y:24, filter:'blur(6px)' }}
+                animate={{ opacity:1, y:0,  filter:'blur(0px)' }}
+                transition={{ duration:0.85, ease:[0.16,1,0.3,1], delay:1.35 }}
+                whileHover={{ scale:1.04 }} whileTap={{ scale:0.97 }}
+                className="lg-border cta-pulse"
+                style={{ ...LIQUID_GLASS_STYLE, borderRadius:'9999px', padding:'1.2rem 2.25rem', fontSize:'1rem', color:'#fff', background:'rgba(59,130,246,0.08)', border:'1px solid rgba(96,165,250,0.28)', cursor:'pointer', position:'relative', overflow:'hidden', fontFamily:"'Inter',sans-serif" }}
+                onClick={handleAdminLogin}
+              >
+                Admin Login →
+              </motion.button>
+            </div>
           </motion.div>
 
           {/* ── Scroll indicator ──────────────────────────── */}

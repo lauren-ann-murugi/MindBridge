@@ -13,7 +13,7 @@ export default function ProtectedRoute({ children, requiredRole = 'student' }) {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const token = localStorage.getItem('access_token')
+        const token = localStorage.getItem('mb_token')
         
         if (!token) {
           router.push('/login')
@@ -36,7 +36,8 @@ export default function ProtectedRoute({ children, requiredRole = 'student' }) {
           
           setIsAuthorized(true)
         } else {
-          localStorage.removeItem('access_token')
+          localStorage.removeItem('mb_token')
+          localStorage.removeItem('current_user')
           router.push('/login')
         }
       } catch (error) {

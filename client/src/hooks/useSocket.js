@@ -16,9 +16,7 @@ export default function useSocket(customUrl) {
   const SOCKET_SERVER_URL = customUrl || 'http://127.0.0.1:5000'
 
   useEffect(() => {
-    const token = localStorage.getItem('token') || 
-                  localStorage.getItem('authToken') || 
-                  localStorage.getItem('jwt')
+    const token = localStorage.getItem('mb_token')
 
     // Initialize socket connection mapping instance parameters
     const socketInstance = io(SOCKET_SERVER_URL, {

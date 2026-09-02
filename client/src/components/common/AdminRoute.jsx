@@ -13,18 +13,16 @@ export default function AdminRoute({ children }) {
   useEffect(() => {
     const checkAdminAuth = async () => {
       try {
-        const token = localStorage.getItem('access_token')
-        const adminToken = localStorage.getItem('admin_token')
+        const token = localStorage.getItem('mb_token')
         
-        if (!token && !adminToken) {
-          router.push('/admin/login')
+        if (!token) {
+          router.push('/admin-login')
           return
         }
 
-        const authToken = adminToken || token
         const response = await fetch(`${API_URL}/auth/me`, {
           headers: {
-            'Authorization': `Bearer ${authToken}`
+            'Authorization': `Bearer ${token}`
           }
         })
 
@@ -38,13 +36,13 @@ export default function AdminRoute({ children }) {
           
           setIsAuthorized(true)
         } else {
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('admin_token')
-          router.push('/admin/login')
+          localStorage.removeItem('mb_token')
+          localStorage.removeItem('current_user')
+          router.push('/admin-login')
         }
       } catch (error) {
         console.error('Admin auth check failed:', error)
-        router.push('/admin/login')
+        router.push('/admin-login')
       } finally {
         setIsLoading(false)
       }

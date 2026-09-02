@@ -112,7 +112,7 @@ SAFETY INSTRUCTION: Never invent or introduce statistics that are not explicitly
 function getAuthHeaders() {
   let token = null;
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('token') || localStorage.getItem('mb_token');
+    token = localStorage.getItem('mb_token');
   }
   
   return {

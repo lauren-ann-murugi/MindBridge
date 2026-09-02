@@ -1,7 +1,11 @@
+// //WORKING BUT NEW SESSION IS CONNECTED TO BATTLE PAGE, NOT SMART LIBRARY. NEED TO FIX THAT.
+
+
 // 'use client'
 
 // import { useState } from 'react'
 // import Link from 'next/link'
+// import Image from 'next/image'
 // import { useRouter, usePathname } from 'next/navigation'
 // import {
 //   LayoutDashboard, Users, BookOpen, GraduationCap,
@@ -53,18 +57,28 @@
 //         overflow:'hidden', zIndex:100,
 //       }}>
 
-//         {/* Logo */}
-//         <div style={{ padding: collapsed ? '20px 16px' : '20px 20px', borderBottom:'1px solid rgba(255,255,255,0.07)', flexShrink:0 }}>
-//           <div onClick={() => router.push(ROUTES.DASHBOARD)} style={{ display:'flex', alignItems:'center', gap:10, cursor:'pointer', overflow:'hidden' }}>
-//             <div style={{ width:30, height:30, background:'#fff', borderRadius:6, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
-//               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2">
-//                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-//               </svg>
+//         {/* Logo Container Area */}
+//         <div style={{ padding: collapsed ? '20px 16px' : '20px 20px', height: '140px', borderBottom:'1px solid rgba(255,255,255,0.07)', flexShrink:0, position: 'relative' }}>
+//           <div onClick={() => router.push(ROUTES.DASHBOARD)} style={{ display:'flex', flexDirection: 'column', cursor:'pointer', width: '100%', height: '100%' }}>
+            
+//             {/* Embedded Custom Image Asset */}
+//             <div style={{ position:'absolute', top:10, left: collapsed ? 12 : 28, display:'flex', alignItems:'center', zIndex:10, transition: 'left 0.25s' }}>
+//               <div style={{ position: 'relative', width: collapsed ? '44px' : '150px', height: '90px' }}>
+//                 <Image 
+//                   src="/Laura2.png" 
+//                   alt="MindBridge Logo" 
+//                   fill
+//                   priority
+//                   sizes="150px"
+//                   style={{ objectFit: 'contain' }}
+//                 />
+//               </div>
 //             </div>
-//             {!collapsed && (
-//               <div>
-//                 <div style={{ fontSize:'13px', fontWeight:600, letterSpacing:'0.06em', color:'#fff', lineHeight:1.2 }}>MindBridge</div>
-//                 {subtitle && <div style={{ fontSize:'10px', color:'rgba(255,255,255,0.35)', letterSpacing:'0.08em', textTransform:'uppercase' }}>{subtitle}</div>}
+
+//             {/* Subtitle Tracking Label Metatags */}
+//             {!collapsed && subtitle && (
+//               <div style={{ position: 'absolute', bottom: 12, left: 28, fontSize:'10px', color:'rgba(255,255,255,0.35)', letterSpacing:'0.08em', textTransform:'uppercase', fontWeight: 600 }}>
+//                 {subtitle}
 //               </div>
 //             )}
 //           </div>
@@ -73,7 +87,6 @@
 //         {/* Nav items */}
 //         <nav style={{ flex:1, padding:'12px 10px', overflowY:'auto', overflowX:'hidden' }}>
 //           {SIDEBAR_NAV.map(({ label, path, icon: IconName }) => {
-//             // Dynamically evaluate Icon if it is reference component
 //             const Icon = { LayoutDashboard, Users, BookOpen, GraduationCap, Swords, Bot, RotateCcw, ShieldAlert }[IconName] || LayoutDashboard
 //             const isActive = pathname === path
 
@@ -175,6 +188,7 @@
 //     </>
 //   )
 // }
+
 
 
 
@@ -290,7 +304,7 @@ export default function Sidebar({ subtitle }) {
         {!collapsed && (
           <div style={{ padding:'0 10px 12px' }}>
             <button
-              onClick={() => router.push(ROUTES.BATTLE)}
+              onClick={() => router.push('/student/newsession')}
               style={{ width:'100%', display:'flex', alignItems:'center', justifyContent:'center', gap:8, padding:'10px', borderRadius:10, background:'rgba(255,255,255,0.08)', border:'1px solid rgba(255,255,255,0.12)', color:'#fff', fontSize:'13px', fontWeight:500, cursor:'pointer', transition:'background 0.15s' }}
               onMouseEnter={e => e.currentTarget.style.background='rgba(255,255,255,0.13)'}
               onMouseLeave={e => e.currentTarget.style.background='rgba(255,255,255,0.08)'}

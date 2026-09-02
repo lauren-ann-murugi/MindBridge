@@ -200,33 +200,63 @@ export function AuthProvider({ children }) {
   const [token, setToken]     = useState(() => {
     // SSR Safe Check for Server-Side compilation execution layers
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('mb_token')
+      return localStorage.getItem('mb_token') || localStorage.getItem('authToken')
     }
     return null
   })
   const [loading, setLoading] = useState(true)
   const router = useRouter()
 
+  const hydrateUserFromStorage = useCallback(() => {
+    if (typeof window === 'undefined') return null
+
+    const storedToken = localStorage.getItem('mb_token') || localStorage.getItem('authToken')
+    const storedUser = localStorage.getItem('current_user')
+
+    if (!storedToken) return null
+
+    const decoded = decodeJWT(storedToken)
+    if (!decoded || decoded.exp * 1000 <= Date.now()) {
+      localStorage.removeItem('mb_token')
+      localStorage.removeItem('current_user')
+      return null
+    }
+
+    let resolvedUser = null
+    try {
+      if (storedUser) {
+        resolvedUser = JSON.parse(storedUser)
+      }
+    } catch {
+      resolvedUser = null
+    }
+
+    const mergedUser = {
+      ...decoded,
+      ...(resolvedUser || {}),
+      id: resolvedUser?.id || decoded.sub || decoded.user_id || decoded.id || decoded.identity,
+      email: resolvedUser?.email || decoded.email || '',
+      full_name: resolvedUser?.full_name || decoded.full_name || resolvedUser?.name || decoded.name || '',
+      role: resolvedUser?.role || decoded.role || 'student',
+    }
+
+    setToken(storedToken)
+    setUser(mergedUser)
+
+    localStorage.setItem('mb_token', storedToken)
+
+    if (api.defaults?.headers?.common) {
+      api.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`
+    }
+
+    return mergedUser
+  }, [])
+
   /* ── Rehydrate on mount ── */
   useEffect(() => {
-    const stored = localStorage.getItem('mb_token')
-    if (stored) {
-      const decoded = decodeJWT(stored)
-      // Check expiration block bounds cleanly
-      if (decoded && decoded.exp * 1000 > Date.now()) {
-        setToken(stored)
-        setUser(decoded)
-        if (api.defaults?.headers?.common) {
-          api.defaults.headers.common['Authorization'] = `Bearer ${stored}`
-        }
-      } else {
-        localStorage.removeItem('mb_token')
-        setToken(null)
-        setUser(null)
-      }
-    }
+    hydrateUserFromStorage()
     setLoading(false)
-  }, [])
+  }, [hydrateUserFromStorage])
 
   /* ── Persist token changes ── */
   useEffect(() => {
@@ -237,6 +267,7 @@ export function AuthProvider({ children }) {
       }
     } else {
       localStorage.removeItem('mb_token')
+      localStorage.removeItem('current_user')
       if (api.defaults?.headers?.common) {
         delete api.defaults.headers.common['Authorization']
       }
@@ -266,8 +297,18 @@ export function AuthProvider({ children }) {
       const registrationToken = data.access_token || data.token
       
       if (registrationToken) {
+        const resolvedUser = {
+          ...(data.user || {}),
+          ...decodeJWT(registrationToken),
+          id: data.user?.id || decodeJWT(registrationToken)?.sub || decodeJWT(registrationToken)?.identity,
+          email: data.user?.email || decodeJWT(registrationToken)?.email || '',
+          full_name: data.user?.full_name || data.user?.name || decodeJWT(registrationToken)?.full_name || '',
+          role: data.user?.role || decodeJWT(registrationToken)?.role || 'student',
+        }
+
         setToken(registrationToken)
-        setUser(decodeJWT(registrationToken))
+        setUser(resolvedUser)
+        localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       }
       
       if (typeof window !== 'undefined') {
@@ -297,10 +338,20 @@ export function AuthProvider({ children }) {
       const { data } = await api.post('/auth/login', { email, password })
       
       const activeToken = data.access_token || data.token
+      const resolvedUser = {
+        ...(data.user || {}),
+        ...decodeJWT(activeToken),
+        id: data.user?.id || decodeJWT(activeToken)?.sub || decodeJWT(activeToken)?.identity,
+        email: data.user?.email || decodeJWT(activeToken)?.email || email,
+        full_name: data.user?.full_name || data.user?.name || decodeJWT(activeToken)?.full_name || '',
+        role: data.user?.role || decodeJWT(activeToken)?.role || 'student',
+      }
+
       setToken(activeToken)
-      setUser(decodeJWT(activeToken))
+      setUser(resolvedUser)
+      localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       
-      toast.success(`Welcome back, ${data.user?.full_name?.split(' ')[0] || ''}!`)
+      toast.success(`Welcome back, ${resolvedUser.full_name?.split(' ')[0] || ''}!`)
       router.push(ROUTES.DASHBOARD)
     } catch (err) {
       const errorMsg = err.response?.data?.error || err.response?.data?.message || 'Invalid credentials'
@@ -318,8 +369,18 @@ export function AuthProvider({ children }) {
       const { data } = await api.post('/auth/admin/login', { admin_id: adminId, password: securityKey })
       
       const activeToken = data.access_token || data.token
+      const resolvedUser = {
+        ...(data.user || {}),
+        ...decodeJWT(activeToken),
+        id: data.user?.id || decodeJWT(activeToken)?.sub || decodeJWT(activeToken)?.identity,
+        email: data.user?.email || decodeJWT(activeToken)?.email || adminId,
+        full_name: data.user?.full_name || data.user?.name || decodeJWT(activeToken)?.full_name || '',
+        role: data.user?.role || decodeJWT(activeToken)?.role || 'admin',
+      }
+
       setToken(activeToken)
-      setUser(decodeJWT(activeToken))
+      setUser(resolvedUser)
+      localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       
       router.push(ROUTES.ADMIN)
     } catch (err) {

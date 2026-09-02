@@ -42,7 +42,7 @@ const INITIAL_MESSAGES = [
   { id: 3, author: 'John M.', content: null, time: '2:22 PM', avatar: 'JM', reactions: { '❤️': 1, '🚀': 1 }, type: 'document', fileName: 'Web_Core_Closures.pdf', fileSize: '2.4 MB', isPinned: false, fileData: null },
 ]
 
-export default function ChatPanel({ roomName = 'Web Development Room' }) {
+export default function ChatPanel({ activeContributors = 0 }) {
   const [messages, setMessages] = useState(INITIAL_MESSAGES)
   const [inputValue, setInputValue] = useState('')
   const [hoveredId, setHoveredId] = useState(null)
@@ -64,6 +64,7 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
   const [pollOptions, setPollOptions] = useState(['', ''])
   const [currentWallpaper, setCurrentWallpaper] = useState('')
   const [camError, setCamError] = useState('')
+  const [typingUsers, setTypingUsers] = useState([])
 
   const messagesEndRef = useRef(null)
   const messagesContainerRef = useRef(null)
@@ -75,6 +76,8 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const searchInputRef = useRef(null)
+  const typingTimeoutRef = useRef(null)
+  const isTypingRef = useRef(false)
 
   // Scroll to bottom inside the messages container (never affects page)
   useEffect(() => {
@@ -88,6 +91,75 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
   useEffect(() => {
     if (showSearch) setTimeout(() => searchInputRef.current?.focus(), 50)
   }, [showSearch])
+
+  // ──────────────────────────────────────────────────────────────
+  // Real-time typing detection and broadcast
+  // ──────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const handleTypingInput = () => {
+      const currentUser = 'You'
+      
+      // Emit typing event
+      if (inputValue.trim().length > 0) {
+        if (!isTypingRef.current) {
+          isTypingRef.current = true
+          const typingEvent = new CustomEvent('userTyping', {
+            detail: { user: currentUser, isTyping: true }
+          })
+          window.dispatchEvent(typingEvent)
+        }
+
+        // Reset typing timeout
+        clearTimeout(typingTimeoutRef.current)
+        typingTimeoutRef.current = setTimeout(() => {
+          isTypingRef.current = false
+          const stopEvent = new CustomEvent('userTyping', {
+            detail: { user: currentUser, isTyping: false }
+          })
+          window.dispatchEvent(stopEvent)
+        }, 2000)
+      } else {
+        // Stopped typing
+        if (isTypingRef.current) {
+          isTypingRef.current = false
+          const stopEvent = new CustomEvent('userTyping', {
+            detail: { user: currentUser, isTyping: false }
+          })
+          window.dispatchEvent(stopEvent)
+        }
+        clearTimeout(typingTimeoutRef.current)
+      }
+    }
+
+    handleTypingInput()
+    return () => clearTimeout(typingTimeoutRef.current)
+  }, [inputValue])
+
+  // Listen for typing events from other users
+  useEffect(() => {
+    const handleTypingEvent = (event) => {
+      const { user, isTyping } = event.detail
+      
+      // Don't show self
+      if (user === 'You') return
+      
+      setTypingUsers(prev => {
+        if (isTyping) {
+          // Add user if not already in list
+          if (!prev.includes(user)) {
+            return [...prev, user]
+          }
+          return prev
+        } else {
+          // Remove user
+          return prev.filter(u => u !== user)
+        }
+      })
+    }
+
+    window.addEventListener('userTyping', handleTypingEvent)
+    return () => window.removeEventListener('userTyping', handleTypingEvent)
+  }, [])
 
   // Click-outside handler for dropdowns
   useEffect(() => {
@@ -300,11 +372,11 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: S.text }}>{roomName}</h2>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: S.text }}>Team Chat Panel</h2>
               {isPinned && <Pin size={12} style={{ color: S.accent2, transform: 'rotate(45deg)' }} />}
             </div>
             <p style={{ margin: '2px 0 0', fontSize: 11, color: S.muted }}>
-              {isMuted ? 'Notifications muted' : 'Online · 14 active contributors'}
+              {isMuted ? 'Notifications muted' : `Online · ${activeContributors} active contributors`}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -454,10 +526,10 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
             scrollbarColor: 'rgba(255,255,255,0.15) transparent',
             /* wallpaper */
             backgroundImage: currentWallpaper ? `url('${currentWallpaper}')` : 'none',
-            backgroundSize: 'cover',
+            backgroundSize: '100% 100%',
             backgroundPosition: 'center',
             backgroundRepeat: 'no-repeat',
-            boxShadow: currentWallpaper ? 'inset 0 0 0 2000px rgba(2,11,20,.6)' : 'none',
+            boxShadow: currentWallpaper ? 'inset 0 0 0 2000px rgba(2,11,20,.5)' : 'none',
           }}
         >
           {/* No results */}
@@ -700,13 +772,78 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
           padding: '10px 16px',
           background: S.surface,
           display: 'flex',
-          alignItems: 'center',
-          gap: 10,
+          flexDirection: 'column',
+          gap: 6,
           borderTop: `1px solid ${S.border}`,
           position: 'relative',
           zIndex: 60,
         }}>
-          <div ref={attachRef} style={{ display: 'flex', gap: 6, position: 'relative' }}>
+          {/* Live typing indicator — shows ABOVE the input */}
+          {typingUsers.length > 0 && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              color: S.accent2,
+              minHeight: 20,
+              animation: 'fadeIn 0.3s ease-in',
+            }}>
+              <span style={{
+                display: 'inline-flex',
+                gap: 3,
+                alignItems: 'center',
+              }}>
+                <span style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: S.accent2,
+                  animation: 'pulse 1.4s infinite',
+                }} />
+                <span style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: S.accent2,
+                  animation: 'pulse 1.4s infinite 0.2s',
+                }} />
+                <span style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: S.accent2,
+                  animation: 'pulse 1.4s infinite 0.4s',
+                }} />
+              </span>
+              <span style={{ fontWeight: 500 }}>
+                {typingUsers.length === 1
+                  ? `${typingUsers[0]} is typing`
+                  : typingUsers.length === 2
+                  ? `${typingUsers[0]} and ${typingUsers[1]} are typing`
+                  : `${typingUsers.slice(0, -1).join(', ')} and ${typingUsers[typingUsers.length - 1]} are typing`}
+              </span>
+            </div>
+          )}
+
+          <style>{`
+            @keyframes pulse {
+              0%, 60%, 100% { opacity: 0.3; }
+              30% { opacity: 1; }
+            }
+            @keyframes fadeIn {
+              from { opacity: 0; transform: translateY(-4px); }
+              to { opacity: 1; transform: translateY(0); }
+            }
+          `}</style>
+
+          {/* Input row */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}>
+            <div ref={attachRef} style={{ display: 'flex', gap: 6, position: 'relative' }}>
             {/* Emoji */}
             <button onClick={() => { setShowEmojiPicker(s => !s); setShowAttachMenu(false) }}
               title="Emoji"
@@ -781,6 +918,7 @@ export default function ChatPanel({ roomName = 'Web Development Room' }) {
           }}>
             <Send size={14} style={{ color: inputValue.trim() ? '#fff' : S.muted, marginLeft: 1 }} />
           </button>
+          </div>
         </div>
       </div>
 
