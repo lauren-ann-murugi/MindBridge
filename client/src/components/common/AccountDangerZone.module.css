@@ -1,0 +1,237 @@
+/* From Uiverse.io by themrsami - https://uiverse.io/themrsami/ancient-kangaroo-58
+   MIT License, Copyright (c) themrsami (themrsami) */
+
+.card {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(248, 113, 113, 0.26);
+  border-radius: 16px;
+  background: #1f2229;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+}
+
+.content {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 38px 28px 30px;
+  text-align: center;
+}
+
+.icon {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  border: 1px solid rgba(255, 72, 66, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 72, 66, 0.1);
+}
+
+.eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: #fca5a5;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0 0 10px;
+  color: #f3f4f6;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.description {
+  margin: 0;
+  color: #c3c6ce;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.65;
+}
+
+.notice {
+  margin: 14px 0 0;
+  color: #fecaca;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.supportLink {
+  display: inline-block;
+  margin-top: 14px;
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 18px 22px;
+  background: #15171c;
+}
+
+.deactivateButton,
+.deleteButton {
+  min-height: 42px;
+  padding: 10px 17px;
+  border: 0;
+  border-radius: 9px;
+  color: #f3f4f6;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 200ms ease, transform 200ms ease, box-shadow 200ms ease;
+}
+
+.deactivateButton {
+  background: #4b505b;
+}
+
+.deactivateButton:hover {
+  background: #626875;
+  transform: translateY(-1px);
+}
+
+.deleteButton {
+  background: #ef4444;
+  box-shadow: 0 7px 18px rgba(239, 68, 68, 0.2);
+}
+
+.deleteButton:hover {
+  background: #dc2626;
+  box-shadow: 0 10px 24px rgba(239, 68, 68, 0.28);
+  transform: translateY(-1px);
+}
+
+.deactivateButton:focus-visible,
+.deleteButton:focus-visible,
+.supportLink:focus-visible {
+  outline: 2px solid #fca5a5;
+  outline-offset: 3px;
+}
+
+.dialogBackdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 5, 8, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.dialog {
+  width: min(100%, 440px);
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: #17171c;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.dialog h4 {
+  margin: 0 0 9px;
+  color: #f3f4f6;
+  font-size: 17px;
+}
+
+.dialog > p {
+  margin: 0 0 17px;
+  color: #a9a7b0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.confirmField {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 13px;
+  color: #c3c6ce;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.confirmField input {
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  outline: none;
+  color: #f3f4f6;
+  background: #101014;
+  font: inherit;
+}
+
+.confirmField input:focus-visible {
+  border-color: rgba(252, 165, 165, 0.65);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.12);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.cancelButton {
+  min-height: 42px;
+  padding: 10px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  color: #d1d0d6;
+  background: rgba(255, 255, 255, 0.04);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancelButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.cancelButton:disabled,
+.deactivateButton:disabled,
+.deleteButton:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@media (max-width: 520px) {
+  .content {
+    padding: 30px 20px 24px;
+  }
+
+  .actions {
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .dialogActions {
+    flex-direction: column-reverse;
+  }
+
+  .dialogActions button {
+    width: 100%;
+  }
+
+  .deactivateButton,
+  .deleteButton {
+    width: 100%;
+  }
+}

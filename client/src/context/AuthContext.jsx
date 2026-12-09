@@ -216,8 +216,10 @@ export function AuthProvider({ children }) {
     if (!storedToken) return null
 
     const decoded = decodeJWT(storedToken)
-    if (!decoded || decoded.exp * 1000 <= Date.now()) {
+    if (!decoded) {
       localStorage.removeItem('mb_token')
+      localStorage.removeItem('authToken')
+      localStorage.removeItem('mb_refresh_token')
       localStorage.removeItem('current_user')
       return null
     }
@@ -258,6 +260,17 @@ export function AuthProvider({ children }) {
     setLoading(false)
   }, [hydrateUserFromStorage])
 
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setToken(null)
+      setUser(null)
+      router.replace(ROUTES.LOGIN)
+    }
+
+    window.addEventListener('mindbridge:auth-expired', handleExpiredSession)
+    return () => window.removeEventListener('mindbridge:auth-expired', handleExpiredSession)
+  }, [router])
+
   /* ── Persist token changes ── */
   useEffect(() => {
     if (token) {
@@ -267,6 +280,8 @@ export function AuthProvider({ children }) {
       }
     } else {
       localStorage.removeItem('mb_token')
+      localStorage.removeItem('authToken')
+      localStorage.removeItem('mb_refresh_token')
       localStorage.removeItem('current_user')
       if (api.defaults?.headers?.common) {
         delete api.defaults.headers.common['Authorization']
@@ -308,6 +323,7 @@ export function AuthProvider({ children }) {
 
         setToken(registrationToken)
         setUser(resolvedUser)
+        if (data.refresh_token) localStorage.setItem('mb_refresh_token', data.refresh_token)
         localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       }
       
@@ -335,7 +351,16 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     setLoading(true)
     try {
-      const { data } = await api.post('/auth/login', { email, password })
+      const response = await api.post('/auth/login', { email, password })
+      if (response.error) {
+        throw new Error(response.message || 'Invalid credentials')
+      }
+
+      const { data } = response
+      if (data?.mfa_required) return data
+      if (!data?.access_token && !data?.token) {
+        throw new Error(data?.error || data?.message || 'Login failed')
+      }
       
       const activeToken = data.access_token || data.token
       const resolvedUser = {
@@ -349,14 +374,50 @@ export function AuthProvider({ children }) {
 
       setToken(activeToken)
       setUser(resolvedUser)
+      if (data.refresh_token) localStorage.setItem('mb_refresh_token', data.refresh_token)
       localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       
       toast.success(`Welcome back, ${resolvedUser.full_name?.split(' ')[0] || ''}!`)
+      if (data.security_notice) toast.error(data.security_notice)
       router.push(ROUTES.DASHBOARD)
+      return { authenticated: true }
     } catch (err) {
-      const errorMsg = err.response?.data?.error || err.response?.data?.message || 'Invalid credentials'
+      const errorMsg = err.response?.data?.error || err.response?.data?.message || err.message || 'Invalid credentials'
       toast.error(errorMsg)
       throw err
+    } finally {
+      setLoading(false)
+    }
+  }, [router])
+
+  const completeTwoFactorLogin = useCallback(async (challengeId, code) => {
+    setLoading(true)
+    try {
+      const { data } = await api.post('/auth/login/verify-2fa', {
+        challenge_id: challengeId,
+        code,
+      })
+      const activeToken = data.access_token
+      if (!activeToken || !data.refresh_token) {
+        throw new Error(data.error || data.message || 'Two-factor verification failed')
+      }
+
+      const decoded = decodeJWT(activeToken)
+      const resolvedUser = {
+        ...(data.user || {}),
+        ...decoded,
+        id: data.user?.id || decoded?.sub || decoded?.identity,
+        email: data.user?.email || decoded?.email || '',
+        full_name: data.user?.full_name || data.user?.name || decoded?.full_name || '',
+        role: data.user?.role || decoded?.role || 'student',
+      }
+      setToken(activeToken)
+      setUser(resolvedUser)
+      localStorage.setItem('mb_refresh_token', data.refresh_token)
+      localStorage.setItem('current_user', JSON.stringify(resolvedUser))
+      toast.success(`Welcome back, ${resolvedUser.full_name?.split(' ')[0] || ''}!`)
+      if (data.security_notice) toast.error(data.security_notice)
+      router.push(ROUTES.DASHBOARD)
     } finally {
       setLoading(false)
     }
@@ -380,6 +441,7 @@ export function AuthProvider({ children }) {
 
       setToken(activeToken)
       setUser(resolvedUser)
+      if (data.refresh_token) localStorage.setItem('mb_refresh_token', data.refresh_token)
       localStorage.setItem('current_user', JSON.stringify(resolvedUser))
       
       router.push(ROUTES.ADMIN)
@@ -393,12 +455,31 @@ export function AuthProvider({ children }) {
   }, [router])
 
   /* ── Logout ── */
-  const logout = useCallback(() => {
+  const logout = useCallback(({ skipServer = false } = {}) => {
+    if (!skipServer) {
+      const refreshToken = localStorage.getItem('mb_refresh_token')
+      api.post('/auth/logout', { refresh_token: refreshToken })
+        .then((response) => {
+          if (response.error) console.error('Could not revoke the current session:', response.message)
+        })
+        .catch((error) => console.error('Could not revoke the current session:', error))
+    }
+
     setToken(null)
     setUser(null)
     router.push(ROUTES.LOGIN)
     toast.success('Logged out successfully')
   }, [router])
+
+  const updateAuthTokens = useCallback(({ access_token, refresh_token }) => {
+    if (!access_token) throw new Error('The server did not return an access token.')
+    localStorage.setItem('mb_token', access_token)
+    if (refresh_token) localStorage.setItem('mb_refresh_token', refresh_token)
+    if (api.defaults?.headers?.common) {
+      api.defaults.headers.common.Authorization = `Bearer ${access_token}`
+    }
+    setToken(access_token)
+  }, [])
 
   /* ── Derived states ── */
   const isAuthenticated = !!token && !!user
@@ -409,7 +490,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user, token, loading,
       isAuthenticated, isAdmin, isStudent,
-      login, adminLogin, logout, register,
+      login, completeTwoFactorLogin, adminLogin, logout, updateAuthTokens, register,
       saveRegStep1, getRegStep1,
       setUser,
     }}>

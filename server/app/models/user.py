@@ -17,7 +17,7 @@ class User(db.Model):
         
     xp = db.Column(db.Integer, default=0)
     streak = db.Column(db.Integer, default=0)
-    level = db.Column(db.Integer, default=1)
+    level = db.Column(db.Integer, default=0)
         
     role = db.Column(db.String(20), default='student')
     is_active = db.Column(db.Boolean, default=True)

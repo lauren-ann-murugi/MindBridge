@@ -325,7 +325,7 @@
 import { useState } from 'react';
 import ProgressBar from './ProgressBar';
 
-export default function CourseCard({ course, onResume }) {
+export default function CourseCard({ course, onResume, onEnroll, enrolling = false }) {
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -365,15 +365,30 @@ export default function CourseCard({ course, onResume }) {
             LAST ACCESSED<br />
             <strong className="text-[rgba(255,255,255,0.6)] font-light block text-[11px]">{course.lastAccessed}</strong>
           </span>
-          <button 
-            className="bg-white border-none text-black text-[11px] font-semibold px-3.5 py-1.5 rounded-[4px] cursor-pointer transition-colors duration-150 hover:bg-[#e0e0e0]"
-            onClick={(e) => {
-              e.stopPropagation();
-              onResume?.(course);
-            }}
-          >
-            Resume
-          </button>
+          {onEnroll ? (
+            <button
+              type="button"
+              disabled={enrolling}
+              className="bg-white border-none text-black text-[11px] font-semibold px-3.5 py-1.5 rounded-[4px] cursor-pointer transition-colors duration-150 hover:bg-[#e0e0e0] disabled:cursor-wait disabled:opacity-60"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEnroll(course);
+              }}
+            >
+              {enrolling ? 'Enrolling…' : 'Enroll'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="bg-white border-none text-black text-[11px] font-semibold px-3.5 py-1.5 rounded-[4px] cursor-pointer transition-colors duration-150 hover:bg-[#e0e0e0]"
+              onClick={(e) => {
+                e.stopPropagation();
+                onResume?.(course);
+              }}
+            >
+              Resume
+            </button>
+          )}
         </div>
       </div>
     </div>

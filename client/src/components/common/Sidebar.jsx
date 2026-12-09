@@ -212,12 +212,14 @@ const BOTTOM = [
   { label: 'Support',  path: ROUTES.SUPPORT,  icon: HelpCircle },
 ]
 
-export default function Sidebar({ subtitle }) {
+export default function Sidebar({ subtitle, collapsed: collapsedProp, onCollapsedChange }) {
   const { user, logout } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
-  const [collapsed, setCollapsed] = useState(false)
+  const [localCollapsed, setLocalCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const collapsed = collapsedProp ?? localCollapsed
+  const setCollapsed = onCollapsedChange ?? setLocalCollapsed
 
   const w = collapsed ? 68 : 240
 
@@ -241,6 +243,7 @@ export default function Sidebar({ subtitle }) {
       <aside style={{
         position:'fixed', top:0, bottom:0, left:0,
         width: w,
+        boxSizing:'border-box',
         background:'#0a0a0a',
         borderRight:'1px solid rgba(255,255,255,0.07)',
         display:'flex', flexDirection:'column',

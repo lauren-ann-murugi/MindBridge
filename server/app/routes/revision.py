@@ -583,12 +583,26 @@
 import os
 import json
 import random
-from flask import request, jsonify
+from flask import request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from app.models import Progress, Lesson, Flashcard, Quiz, QuizQuestion, StudySession
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+from app.models import (
+    AITwinPreferences,
+    CourseEnrollment,
+    Progress,
+    Lesson,
+    Flashcard,
+    Quiz,
+    QuizQuestion,
+    StudySession,
+    StudentQuizAttempt,
+    Unit,
+)
 from app import db
 from . import revision_bp
 from groq import Groq
+from app.models.ai_twin_preferences import AI_TWIN_DEFAULTS
 
 # Initialize Groq Client
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
@@ -654,38 +668,158 @@ def generate_ai_quiz():
         return jsonify({"status": "ok"}), 200
 
     user_id = get_jwt_identity()
+    if not GROQ_API_KEY:
+        return jsonify({
+            "error": "Revision quiz generation is not configured on the server."
+        }), 503
 
-    target_lesson = Lesson.query.join(Progress)\
-        .filter(Progress.user_id == user_id).first()
+    preference_model = AITwinPreferences.query.get(user_id)
+    preferences = preference_model.to_dict() if preference_model else AI_TWIN_DEFAULTS.copy()
 
+    weak_topics = [
+        topic.strip()
+        for topic in preferences['aiWeakTopics'].split(',')
+        if topic.strip()
+    ] if preferences['aiPersonalization'] else []
+    user_progress_lessons = Lesson.query.join(Progress).filter(Progress.user_id == user_id)
+    target_lesson = None
+    for topic in weak_topics:
+        target_lesson = user_progress_lessons.filter(or_(
+            Lesson.title.ilike(f'%{topic}%'),
+            Lesson.content.ilike(f'%{topic}%'),
+        )).first()
+        if target_lesson:
+            break
     if not target_lesson:
-        target_lesson = Lesson.query.first()
+        target_lesson = user_progress_lessons.first()
+    if not target_lesson:
+        enrolled_lessons = (
+            Lesson.query.join(Unit, Lesson.unit_id == Unit.id)
+            .join(CourseEnrollment, CourseEnrollment.course_id == Unit.course_id)
+            .filter(CourseEnrollment.user_id == user_id)
+        )
+        for topic in weak_topics:
+            target_lesson = enrolled_lessons.filter(or_(
+                Lesson.title.ilike(f'%{topic}%'),
+                Lesson.content.ilike(f'%{topic}%'),
+            )).first()
+            if target_lesson:
+                break
+        if not target_lesson:
+            target_lesson = enrolled_lessons.first()
 
     if not target_lesson:
         return jsonify({
-            "title": "Sample Quiz",
-            "questions": [
-                {
-                    "text": "What is Python?",
-                    "options": ["Language", "Snake", "Database", "OS"],
-                    "correct_index": 0
-                }
-            ]
-        }), 200
+            "error": "No lessons exist yet. Complete or enroll in a lesson before generating a revision quiz."
+        }), 400
 
-    context_text = f"{target_lesson.title}: {target_lesson.description or ''}"
+    lesson_content = (target_lesson.content or '').strip()
+    if not lesson_content:
+        return jsonify({
+            "error": "This lesson has no readable content to use for a revision quiz."
+        }), 400
+    context_text = f"{target_lesson.title}: {lesson_content}"
 
     try:
+        question_style = preferences['aiQuizPreference']
+        question_count = {
+            'concise': 3,
+            'balanced': 5,
+            'detailed': 8,
+        }[preferences['aiResponseDetail']]
+        study_context = ''
+        recorded_quiz_accuracy = None
+        if preferences['aiPersonalization']:
+            subjects = [
+                subject.strip()
+                for subject in preferences['aiPreferredSubjects'].split(',')
+                if subject.strip()
+            ]
+            if weak_topics:
+                study_context += f"\nTopics the student wants to review: {', '.join(weak_topics)}."
+            if subjects:
+                study_context += f"\nPreferred subjects: {', '.join(subjects)}."
+            if preferences['aiProgressTracking']:
+                attempts = StudentQuizAttempt.query.filter_by(user_id=user_id).all()
+                question_total = sum(attempt.question_count for attempt in attempts)
+                correct_total = sum(attempt.correct_answers for attempt in attempts)
+                if question_total:
+                    recorded_quiz_accuracy = round(correct_total / question_total * 100)
+                    study_context += (
+                        f"\nRecorded quiz accuracy: {recorded_quiz_accuracy}% "
+                        f"across {len(attempts)} attempts."
+                    )
+
+        style_instructions = {
+            'mixed': (
+                'Include both multiple-choice and short-answer questions. For multiple-choice items, '
+                'return type "multiple-choice", four options, and correct_index. For short-answer items, '
+                'return type "short-answer" and a concise correct_answer.'
+            ),
+            'multiple-choice': (
+                'Every question must be multiple-choice with four options and a correct_index.'
+            ),
+            'short-answer': (
+                'Every question must be short-answer with a concise correct_answer and no options.'
+            ),
+        }[question_style]
+        difficulty = preferences['aiDifficulty']
+        if difficulty == 'adaptive':
+            if recorded_quiz_accuracy is None:
+                difficulty_instruction = 'Begin with core understanding and build gradually.'
+            elif recorded_quiz_accuracy < 65:
+                difficulty_instruction = 'Start with foundational questions and build gradually.'
+            elif recorded_quiz_accuracy >= 85:
+                difficulty_instruction = 'Use advanced application and multi-step reasoning.'
+            else:
+                difficulty_instruction = 'Use intermediate questions that balance recall and application.'
+        else:
+            difficulty_instruction = {
+                'beginner': 'Keep every question beginner-friendly and check core understanding.',
+                'advanced': 'Use advanced application and multi-step reasoning, not simple recall alone.',
+            }[difficulty]
+        depth_instruction = {
+            'low': 'Keep wording clear and provide direct questions.',
+            'balanced': 'Balance recall and application questions.',
+            'high': 'Include multi-step reasoning and questions that require explaining or applying ideas.',
+        }[preferences['aiAssistanceLevel']]
+        teaching_instruction = {
+            'examples': 'Use practical examples where the source material supports them.',
+            'step-by-step': 'Organize questions from foundational to more complex steps.',
+            'questions': 'Use questions that encourage the learner to reason through the concept.',
+            'summaries': 'Include questions that check whether the learner can summarize key ideas.',
+        }[preferences['aiTeachingStyle']]
+        response_schema = {
+            'mixed': (
+                '{"title":"", "questions":[{"text":"", "type":"multiple-choice", '
+                '"options":["","","",""], "correct_index":0}, {"text":"", '
+                '"type":"short-answer", "correct_answer":""}]}'
+            ),
+            'multiple-choice': (
+                '{"title":"", "questions":[{"text":"", "type":"multiple-choice", '
+                '"options":["","","",""], "correct_index":0}]}'
+            ),
+            'short-answer': (
+                '{"title":"", "questions":[{"text":"", "type":"short-answer", '
+                '"correct_answer":""}]}'
+            ),
+        }[question_style]
         completion = groq_client.chat.completions.create(
             model="llama3-70b-8192",
             messages=[
                 {
                     "role": "system",
-                    "content": "Return strict JSON: {'title': '', 'questions': [{'text': '', 'options': [], 'correct_index': 0}]}"
+                    "content": (
+                        f"Create exactly {question_count} accurate revision questions based only on the supplied lesson. "
+                        f"Write in {preferences['aiLanguage']}. {style_instructions} {difficulty_instruction} "
+                        f"{depth_instruction} {teaching_instruction} "
+                        f"Use a {preferences['aiPersonality']} tone. Return only valid JSON matching this schema: "
+                        f"{response_schema}"
+                    ),
                 },
                 {
                     "role": "user",
-                    "content": f"Generate 3 questions for: {context_text}"
+                    "content": f"Lesson material:\n{context_text}{study_context}",
                 }
             ],
             response_format={"type": "json_object"},
@@ -693,6 +827,9 @@ def generate_ai_quiz():
         )
 
         quiz_data = json.loads(completion.choices[0].message.content)
+        generated_questions = quiz_data.get("questions")
+        if not isinstance(generated_questions, list) or len(generated_questions) != question_count:
+            raise ValueError("The quiz service returned an unexpected number of questions.")
 
         new_quiz = Quiz(
             lesson_id=target_lesson.id,
@@ -700,27 +837,61 @@ def generate_ai_quiz():
         )
 
         db.session.add(new_quiz)
-        db.session.commit()
+        db.session.flush()
 
-        for q in quiz_data.get("questions", []):
+        generated_types = set()
+        for question_data in generated_questions:
+            if not isinstance(question_data, dict) or not isinstance(question_data.get("text"), str):
+                raise ValueError("The quiz service returned an invalid question.")
+            question_type = question_data.get('type', question_style)
+            if question_style != 'mixed' and question_type != question_style:
+                raise ValueError("The quiz service returned a question type that does not match your preference.")
+            generated_types.add(question_type)
+            answer_data = {}
+            if question_type == 'multiple-choice':
+                options = question_data.get('options')
+                correct_index = question_data.get('correct_index')
+                if (
+                    not isinstance(options, list)
+                    or len(options) < 2
+                    or not all(isinstance(option, str) and option.strip() for option in options)
+                    or isinstance(correct_index, bool)
+                    or not isinstance(correct_index, int)
+                    or not 0 <= correct_index < len(options)
+                ):
+                    raise ValueError("The quiz service returned invalid multiple-choice options.")
+                answer_data = {'options': options, 'correct_index': correct_index}
+            elif question_type == 'short-answer':
+                correct_answer = question_data.get('correct_answer')
+                if not isinstance(correct_answer, str) or not correct_answer.strip():
+                    raise ValueError("The quiz service returned an invalid short answer.")
+                answer_data = {'correct_answer': correct_answer.strip()}
+            else:
+                raise ValueError("The quiz service returned an unsupported question type.")
+            if not question_data['text'].strip():
+                raise ValueError("The quiz service returned an empty question.")
+
             db.session.add(QuizQuestion(
                 quiz=new_quiz,
-                question=q.get("text"),
-                answer=json.dumps({
-                    "options": q.get("options", []),
-                    "correct_index": q.get("correct_index", 0)
-                })
+                question=question_data['text'].strip(),
+                answer=json.dumps(answer_data),
             ))
+
+        if question_style == 'mixed' and generated_types != {'multiple-choice', 'short-answer'}:
+            raise ValueError("The quiz service did not return both requested question types.")
 
         db.session.commit()
 
         return jsonify({
             "quiz_id": new_quiz.id,
-            "questions_count": len(quiz_data.get("questions", []))
+            "questions_count": len(generated_questions),
+            "question_style": question_style,
         }), 201
 
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('AI revision quiz generation failed')
+        return jsonify({"error": "Could not generate a revision quiz. Please try again."}), 502
 
 
 # =========================
@@ -748,8 +919,8 @@ def get_quizzes():
 # =========================
 # START QUIZ
 # =========================
-@revision_bp.route('/quizzes/<int:quiz_id>/start', methods=['POST', 'OPTIONS'])
-@jwt_required(optional=True)
+@revision_bp.route('/quizzes/<string:quiz_id>/start', methods=['POST', 'OPTIONS'])
+@jwt_required()
 def start_quiz(quiz_id):
     if request.method == 'OPTIONS':
         return jsonify({"status": "ok"}), 200
@@ -760,19 +931,148 @@ def start_quiz(quiz_id):
         return jsonify({"error": "Quiz not found"}), 404
 
     questions = QuizQuestion.query.filter_by(quiz_id=quiz.id).all()
+    if not questions:
+        return jsonify({"error": "This quiz does not have any questions"}), 400
+
+    formatted_questions = []
+    for question in questions:
+        try:
+            answer_data = json.loads(question.answer) if question.answer else {}
+        except (TypeError, ValueError):
+            answer_data = {}
+        options = answer_data.get('options') if isinstance(answer_data, dict) else None
+        formatted_question = {
+            'id': question.id,
+            'question': question.question,
+            'answer_type': 'multiple-choice' if isinstance(options, list) and options else 'short-answer',
+        }
+        if isinstance(options, list) and options:
+            formatted_question['options'] = options
+        formatted_questions.append(formatted_question)
 
     return jsonify({
         "quiz_id": quiz.id,
         "title": quiz.title,
-        "questions": [
-            {
-                "id": q.id,
-                "question": q.question,
-                **(json.loads(q.answer) if q.answer else {})
-            }
-            for q in questions
-        ]
+        "questions": formatted_questions,
     }), 200
+
+
+@revision_bp.route('/quizzes/<string:quiz_id>/submit', methods=['POST'])
+@jwt_required()
+def submit_quiz_attempt(quiz_id):
+    user_id = get_jwt_identity()
+    data = request.get_json(silent=True) or {}
+    client_attempt_id = data.get('client_attempt_id')
+    submitted_answers = data.get('answers')
+    if not isinstance(client_attempt_id, str) or not client_attempt_id.strip() or len(client_attempt_id) > 64:
+        return jsonify({'error': 'A valid quiz attempt ID is required'}), 400
+    if not isinstance(submitted_answers, list):
+        return jsonify({'error': 'Quiz answers must be provided as a list'}), 400
+
+    existing_attempt = StudentQuizAttempt.query.filter_by(
+        user_id=user_id,
+        client_attempt_id=client_attempt_id.strip(),
+    ).first()
+    if existing_attempt:
+        return jsonify({
+            'already_recorded': True,
+            'attempt_id': existing_attempt.id,
+            'question_count': existing_attempt.question_count,
+            'correct_answers': existing_attempt.correct_answers,
+            'score_percent': existing_attempt.score_percent,
+        }), 200
+
+    quiz = Quiz.query.get(quiz_id)
+    if not quiz:
+        return jsonify({'error': 'Quiz not found'}), 404
+
+    questions = QuizQuestion.query.filter_by(quiz_id=quiz.id).all()
+    if not questions:
+        return jsonify({'error': 'This quiz does not have any questions'}), 400
+    if len(submitted_answers) != len(questions):
+        return jsonify({'error': 'Answer every question before submitting'}), 400
+
+    answers_by_question = {}
+    for submitted in submitted_answers:
+        if not isinstance(submitted, dict):
+            return jsonify({'error': 'Each answer must include a question ID and response'}), 400
+        question_id = submitted.get('question_id')
+        answer = submitted.get('answer')
+        if (
+            not isinstance(question_id, str)
+            or question_id in answers_by_question
+            or isinstance(answer, bool)
+            or not isinstance(answer, (str, int))
+            or (isinstance(answer, str) and (not answer.strip() or len(answer) > 1000))
+        ):
+            return jsonify({'error': 'Quiz answers are invalid'}), 400
+        answers_by_question[question_id] = answer
+
+    question_ids = {question.id for question in questions}
+    if set(answers_by_question) != question_ids:
+        return jsonify({'error': 'Answers must match this quiz’s questions'}), 400
+
+    correct_count = 0
+    for question in questions:
+        stored_answer = question.answer or ''
+        try:
+            answer_data = json.loads(stored_answer)
+        except (TypeError, ValueError):
+            answer_data = stored_answer
+        submitted_answer = answers_by_question[question.id]
+
+        if isinstance(answer_data, dict):
+            correct_index = answer_data.get('correct_index')
+            correct_answer = answer_data.get('correct_answer', answer_data.get('answer'))
+            if isinstance(correct_index, int) and not isinstance(correct_index, bool):
+                is_correct = str(submitted_answer) == str(correct_index)
+            elif correct_answer is not None:
+                is_correct = ' '.join(str(submitted_answer).casefold().split()) == ' '.join(str(correct_answer).casefold().split())
+            else:
+                is_correct = False
+        else:
+            is_correct = ' '.join(str(submitted_answer).casefold().split()) == ' '.join(str(answer_data).casefold().split())
+
+        correct_count += int(is_correct)
+
+    score_percent = round(correct_count / len(questions) * 100, 2)
+    attempt = StudentQuizAttempt(
+        user_id=user_id,
+        quiz_id=quiz.id,
+        client_attempt_id=client_attempt_id.strip(),
+        question_count=len(questions),
+        correct_answers=correct_count,
+        score_percent=score_percent,
+    )
+    db.session.add(attempt)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        existing_attempt = StudentQuizAttempt.query.filter_by(
+            user_id=user_id,
+            client_attempt_id=client_attempt_id.strip(),
+        ).first()
+        if existing_attempt:
+            return jsonify({
+                'already_recorded': True,
+                'attempt_id': existing_attempt.id,
+                'question_count': existing_attempt.question_count,
+                'correct_answers': existing_attempt.correct_answers,
+                'score_percent': existing_attempt.score_percent,
+            }), 200
+        return jsonify({'error': 'Could not save quiz results'}), 500
+    except Exception:
+        db.session.rollback()
+        return jsonify({'error': 'Could not save quiz results'}), 500
+
+    return jsonify({
+        'already_recorded': False,
+        'attempt_id': attempt.id,
+        'question_count': attempt.question_count,
+        'correct_answers': attempt.correct_answers,
+        'score_percent': attempt.score_percent,
+    }), 201
 
 
 # =========================

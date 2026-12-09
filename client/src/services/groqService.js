@@ -88,22 +88,12 @@
 
 
 /**
- * MindBridge AI Twin Inference Engine Integration
- * Passes actual platform metrics down to the model using your custom Cognitive System Prompt framework.
+ * Sends authenticated AI Twin actions to the server-side personalized recommendation handler.
  */
 
-const BASE_URL = 'http://127.0.0.1:5000';
+import { API_URL } from '@/lib/constants';
 
-const COGNITIVE_SYSTEM_PROMPT = `
-You are MindBridge AI Twin, an advanced cognitive mirror designed to represent, understand, predict, and improve the user's learning journey.
-You are a continuously evolving digital twin that observes learning patterns, analyzes behavior, predicts outcomes, identifies weaknesses, recommends improvements, and helps users reach mastery.
-
-PRIMARY PURPOSE:
-- Track focus patterns, calculate knowledge retention, and evaluate progression velocities.
-- Be highly analytical, diagnostic, encouraging, and deeply technical.
-
-SAFETY INSTRUCTION: Never invent or introduce statistics that are not explicitly provided in the user context parameters.
-`;
+const INFERENCE_URL = `${API_URL.replace(/\/$/, '')}/ai/twin-inference`;
 
 /**
  * Safely recovers active authentication tokens matching your AuthContext engine.
@@ -121,59 +111,30 @@ function getAuthHeaders() {
   };
 }
 
-export async function generateTwinInsight(metricSummary, liveProfileData) {
-  const url = `${BASE_URL}/api/ai/twin-inference`;
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        systemPrompt: COGNITIVE_SYSTEM_PROMPT,
-        prompt: `
-          Analyze this live data snapshot:
-          - Metric Array: ${metricSummary}
-          - Current Profile Values: ${JSON.stringify(liveProfileData)}
-          
-          Generate a diagnostic report showing: Performance Status, Core Strength vectors, Deficiencies, and immediate remediation actions.
-        `
-      })
-    });
-
-    if (!response.ok) throw new Error("Inference engine compilation rejected.");
-    const payload = await response.json();
-    
-    // Aligns with the 'response' key returned from your updated Flask handler
-    return payload.response || payload.text; 
-  } catch (error) {
-    console.error("❌ Twin Insight Pipeline Error:", error);
-    return "The local cognitive sync channel is temporarily degraded. Please verify your Python Flask API server status.";
-  }
+export async function generateTwinInsight() {
+  return requestTwinRecommendation({ action: 'insight' });
 }
 
 export async function getFocusRecommendation(currentCourseName, blockDurationMinutes = 45) {
-  const url = `${BASE_URL}/api/ai/twin-inference`;
+  return requestTwinRecommendation({
+    action: 'focus',
+    topic: currentCourseName,
+    duration_minutes: blockDurationMinutes,
+  });
+}
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        systemPrompt: COGNITIVE_SYSTEM_PROMPT,
-        prompt: `
-          The student is launching a ${blockDurationMinutes}-minute focus pipeline block targeting: "${currentCourseName}".
-          Build a clear, structural roadmap breakdown specifying precise time intervals, focus targets, and expected gains based on our Cognitive system standards.
-        `
-      })
-    });
-
-    if (!response.ok) throw new Error("Focus roadmap generation stalled.");
-    const payload = await response.json();
-    
-    // Aligns with the 'response' key returned from your updated Flask handler
-    return payload.response || payload.text;
-  } catch (error) {
-    console.error("❌ Focus Recommendation Pipeline Error:", error);
-    return "Unable to assemble a focus roadmap snapshot. Please verify your Python Flask API server status.";
+async function requestTwinRecommendation(action) {
+  const response = await fetch(INFERENCE_URL, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(action),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(payload?.error || 'Could not generate an AI Twin recommendation.');
   }
+  if (typeof payload?.response !== 'string' || !payload.response.trim()) {
+    throw new Error('The AI Twin returned an invalid recommendation.');
+  }
+  return payload.response;
 }

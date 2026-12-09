@@ -352,8 +352,9 @@
 
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Loader, AlertCircle, ChevronRight, ChevronLeft, X, Sparkles, Download, Share2 } from 'lucide-react'
+import api from '@/services/api'
 
 const GROQ_API_URL = process.env.NEXT_PUBLIC_GROQ_BASE_URL || 'https://api.groq.com/openai/v1'
 const GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct' 
@@ -361,70 +362,62 @@ const GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct'
 export default function SummarizeModal({ isOpen, onClose, material }) {
   const [pageSummaries, setPageSummaries] = useState({}) 
   const [currentPageNum, setCurrentPageNum] = useState(1)
-  const [documentPages, setDocumentPages] = useState([]) 
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
+  const [autoSummaryEnabled, setAutoSummaryEnabled] = useState(true)
+  const [preferenceLoading, setPreferenceLoading] = useState(true)
 
-  useEffect(() => {
-    if (isOpen && material) {
-      setPageSummaries({})
-      setErrorMessage(null)
-      setCurrentPageNum(1)
+  const documentPages = useMemo(() => {
+    if (!material) return []
+    let extractedPages = []
 
-      let extractedPages = []
-
-      // Extract text content cleanly based on structural file data arrays
-      if (material.pages && Array.isArray(material.pages) && material.pages.length > 0) {
-        extractedPages = material.pages.map(p => typeof p === 'object' ? (p.text || p.content || JSON.stringify(p)) : String(p))
-      } else if (material.extractedData && Array.isArray(material.extractedData)) {
-        extractedPages = material.extractedData.map(p => typeof p === 'object' ? (p.text || p.content) : String(p))
-      } else {
-        const monolithicText = String(material.text || material.content || material.body || '').trim()
-        if (monolithicText.length > 0) {
-          if (monolithicText.includes('\f')) {
-            extractedPages = monolithicText.split('\f')
-          } else {
-            // Cut text string frames into strictly isolated mathematical blocks to prevent overlapping content loops
-            const chunkSize = 2000
-            for (let offset = 0; offset < monolithicText.length; offset += chunkSize) {
-              extractedPages.push(monolithicText.substring(offset, offset + chunkSize))
-            }
+    if (material.pages && Array.isArray(material.pages) && material.pages.length > 0) {
+      extractedPages = material.pages.map(p => typeof p === 'object' && p !== null
+        ? (p.text || p.content || JSON.stringify(p))
+        : String(p ?? ''))
+    } else if (material.extractedData && Array.isArray(material.extractedData)) {
+      extractedPages = material.extractedData.map(p => typeof p === 'object' && p !== null
+        ? (p.text || p.content || '')
+        : String(p ?? ''))
+    } else {
+      const monolithicText = String(material.text || material.content || material.body || '').trim()
+      if (monolithicText.length > 0) {
+        if (monolithicText.includes('\f')) {
+          extractedPages = monolithicText.split('\f')
+        } else {
+          const chunkSize = 2000
+          for (let offset = 0; offset < monolithicText.length; offset += chunkSize) {
+            extractedPages.push(monolithicText.substring(offset, offset + chunkSize))
           }
         }
       }
-
-      const cleanedPagesArray = extractedPages.filter(p => p.trim().length > 2)
-
-      if (cleanedPagesArray.length === 0) {
-        cleanedPagesArray.push(`Document context matrix initialized: ${material.title || 'Workspace Asset'}.`)
-      }
-
-      setDocumentPages(cleanedPagesArray)
-
-      // Direct trace initialization for page 1 on matching node mounting
-      setTimeout(() => {
-        fetchPageSummary(1, cleanedPagesArray)
-      }, 50)
     }
-  }, [isOpen, material])
 
-  const fetchPageSummary = async (targetPageNum, initializedPagesMatrix) => {
+    return extractedPages
+      .map(page => String(page ?? ''))
+      .filter(page => page.trim().length > 2)
+  }, [material])
+
+  const fetchPageSummary = useCallback(async (targetPageNum, initializedPagesMatrix) => {
     if (!material) return
 
     setIsLoading(true)
     setErrorMessage(null)
 
     const workingMatrix = initializedPagesMatrix || documentPages
-    // Isolating the raw text chunk strictly indexed to this single target view number
     const targetPageText = workingMatrix[targetPageNum - 1] || ''
 
     try {
+      if (!targetPageText.trim()) {
+        throw new Error('This page does not contain readable text to summarize.')
+      }
+
       const rawToken = typeof window !== 'undefined' 
         ? (localStorage.getItem('groq_access_token') || localStorage.getItem('access_token') || process.env.NEXT_PUBLIC_GROQ_API_KEY) 
         : process.env.NEXT_PUBLIC_GROQ_API_KEY
 
       if (!rawToken || rawToken === 'undefined' || rawToken.trim() === '') {
-        throw new Error('Missing Groq API authorization credentials in sandbox environment layers.')
+        throw new Error('AI summaries are not configured. Add a Groq API key to continue.')
       }
 
       const cleanToken = String(rawToken).replace(/['"`;]/g, '').trim()
@@ -460,17 +453,16 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
           const errorJson = await response.json()
           serverErrorMessage = errorJson.error?.message || JSON.stringify(errorJson)
         } catch (_) {}
-        throw new Error(`Groq Execution Fault (${response.status}): ${serverErrorMessage}`)
+        throw new Error(`Summary service request failed (${response.status}): ${serverErrorMessage}`)
       }
 
       const data = await response.json()
       const summaryText = data.choices?.[0]?.message?.content || ''
 
       if (!summaryText.trim()) {
-        throw new Error('Received an empty completion text block response payload from inference engine.')
+        throw new Error('The summary service returned no text. Please try again.')
       }
 
-      // Splitting output matrix and sanitizing lines cleanly
       const textLines = summaryText.split('\n')
       const simpleOverview = textLines
         .filter(line => !line.trim().startsWith('•') && !line.trim().startsWith('-') && !line.trim().startsWith('*') && line.trim().length > 0)
@@ -489,29 +481,56 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
         .map(p => p.split('\n')[0].replace(/[*#]/g, '').trim())
         .filter(p => p.length > 0)
 
-      // Commit the unique page content block token into localized state context storage safely
       setPageSummaries(prev => ({
         ...prev,
         [targetPageNum]: {
           summary: simpleOverview.replace(/[*#]/g, '').trim(),
-          keyPoints: cleanedPoints.length > 0 ? cleanedPoints : ["Unique page concepts parsed and logged safely into terminal metrics."]
+          keyPoints: cleanedPoints
         }
       }))
 
     } catch (error) {
-      console.error('Context mapping transaction failure:', error)
+      console.error('Document summary failed:', error)
       setErrorMessage(error.message)
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [documentPages, material])
+
+  useEffect(() => {
+    if (!isOpen || !material || documentPages.length === 0) return undefined
+
+    let active = true
+    async function loadSummaryPreference() {
+      try {
+        const response = await api.get('/student/settings')
+        if (response.error || !response.data) {
+          throw new Error(response.message || 'Could not load AI Twin settings.')
+        }
+        if (!active) return
+
+        const shouldSummarizeAutomatically = response.data.autoSaveNotes !== false
+        setAutoSummaryEnabled(shouldSummarizeAutomatically)
+        setPreferenceLoading(false)
+        if (shouldSummarizeAutomatically) fetchPageSummary(1, documentPages)
+      } catch (error) {
+        if (!active) return
+        setPreferenceLoading(false)
+        setErrorMessage(error.message || 'Could not load AI Twin settings.')
+      }
+    }
+
+    loadSummaryPreference()
+    return () => {
+      active = false
+    }
+  }, [documentPages, fetchPageSummary, isOpen, material])
 
   const handleNextPage = () => {
     const nextPage = currentPageNum + 1
     if (nextPage <= documentPages.length) {
       setCurrentPageNum(nextPage)
-      // Call endpoint vector ONLY if state cache block does not exist
-      if (!pageSummaries[nextPage]) {
+      if (autoSummaryEnabled && !pageSummaries[nextPage]) {
         fetchPageSummary(nextPage, documentPages)
       }
     }
@@ -571,14 +590,14 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
         {/* Header Segment Grid */}
         <div className="flex justify-between items-center border-b border-white/[0.05] pb-3 mb-4 shrink-0">
           <div className="flex flex-col gap-0.5">
-            <h2 className="m-0 text-sm font-semibold text-white tracking-wide">Page Explainer Dashboard</h2>
+            <h2 className="m-0 text-sm font-semibold text-white tracking-wide">Document summary</h2>
             <p className="m-0 text-[10px] text-white/35 uppercase tracking-wider truncate max-w-[280px]">
-              {material?.title || 'Material Synthesizer'}
+              {material?.title || 'Untitled document'}
             </p>
           </div>
           <div className="flex gap-2.5 items-center">
             <span className="text-[9px] text-white/40 bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.02]">
-              Engine: Groq
+              AI summary
             </span>
             <span className="text-[10px] font-mono font-semibold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/10">
               PAGE {currentPageNum} / {documentPages.length}
@@ -594,10 +613,22 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
 
         {/* Dynamic Inner Text Content Scroll Container */}
         <div className="flex-1 flex flex-col justify-center py-2 overflow-y-auto">
-          {isLoading ? (
+          {documentPages.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 p-5 text-center">
+              <AlertCircle size={22} className="text-amber-400" />
+              <p className="m-0 text-xs leading-relaxed text-white/60">
+                This document does not contain readable text to summarize.
+              </p>
+            </div>
+          ) : preferenceLoading ? (
             <div className="flex flex-col items-center gap-3 py-6">
               <Loader size={22} className="text-indigo-400 animate-spin" />
-              <p className="text-white/50 text-xs tracking-wide">Groq running context inference pipeline for page {currentPageNum}...</p>
+              <p className="m-0 text-xs text-white/50">Loading your AI Twin preferences…</p>
+            </div>
+          ) : isLoading ? (
+            <div className="flex flex-col items-center gap-3 py-6">
+              <Loader size={22} className="text-indigo-400 animate-spin" />
+              <p className="text-white/50 text-xs tracking-wide">Generating a summary for page {currentPageNum}...</p>
             </div>
           ) : errorMessage ? (
             <div className="flex flex-col items-center gap-3 p-5 bg-red-500/[0.01] border border-red-500/15 rounded-lg">
@@ -607,7 +638,7 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
                 onClick={() => fetchPageSummary(currentPageNum, documentPages)} 
                 className="bg-white border-0 text-black text-xs font-semibold py-1.5 px-3.5 rounded-md cursor-pointer mt-2 hover:bg-white/90 transition-all"
               >
-                Retry Execution
+                Try again
               </button>
             </div>
           ) : activePageData ? (
@@ -634,8 +665,21 @@ export default function SummarizeModal({ isOpen, onClose, material }) {
                 </div>
               )}
             </div>
+          ) : !autoSummaryEnabled ? (
+            <div className="flex flex-col items-center gap-3 p-5 text-center">
+              <p className="m-0 text-xs leading-relaxed text-white/60">
+                Automatic summaries are turned off. You can still request a summary for this document when you need one.
+              </p>
+              <button
+                type="button"
+                onClick={() => fetchPageSummary(currentPageNum, documentPages)}
+                className="rounded-md bg-white px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-white/90"
+              >
+                Generate summary
+              </button>
+            </div>
           ) : (
-            <p className="text-white/30 text-center text-xs">Preparing model synthesis context blocks...</p>
+            <p className="text-white/30 text-center text-xs">No summary has been generated yet.</p>
           )}
         </div>
 

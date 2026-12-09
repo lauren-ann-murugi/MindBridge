@@ -4,6 +4,7 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react'
+import api from '@/services/api'
 import { 
   Phone, 
   Video, 
@@ -25,12 +26,13 @@ const initialContributors = [
   { id: 'usr-3', name: 'David (AI Lead)', avatar: 'D', status: 'idle', isMuted: false, isHandRaised: false, streamUrl: '' }
 ];
 
-export default function LiveSession() {
+export default function LiveSession({ roomId, roomName }) {
   const [isCallActive, setIsCallActive] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [isVideoOn, setIsVideoOn] = useState(true)
   const [isLocalHandRaised, setIsLocalHandRaised] = useState(false)
   const [permissionError, setPermissionError] = useState(null)
+  const [historyError, setHistoryError] = useState(null)
   const [callType, setCallType] = useState(null) // 'audio' | 'video'
 
   const [peers, setPeers] = useState(initialContributors)
@@ -40,6 +42,23 @@ export default function LiveSession() {
   const streamRef = useRef(null)
   const signalingTimeoutRef = useRef(null)
   const handRaiseTimeoutRef = useRef(null)
+  const historySessionIdRef = useRef(null)
+  const callAttemptRef = useRef(0)
+
+  const endCallHistory = (keepalive = false) => {
+    const sessionId = historySessionIdRef.current
+    historySessionIdRef.current = null
+    if (!sessionId) return
+
+    api.put(`/student/session-history/${encodeURIComponent(sessionId)}`, {}, { keepalive })
+      .then((response) => {
+        if (response.error) throw new Error(response.message || 'Could not record call end time.')
+      })
+      .catch((error) => {
+        console.error('Failed to record call end time:', error)
+        setHistoryError('Call time could not be saved.')
+      })
+  }
 
   // Ensure video element rebinds correctly when video is toggled back ON
   useEffect(() => {
@@ -78,10 +97,32 @@ export default function LiveSession() {
         audio: true
       })
 
+      const callAttempt = ++callAttemptRef.current
+      setHistoryError(null)
       streamRef.current = mediaStream
       setIsCallActive(true)
       broadcastCallSignal(startWithVideo ? 'video' : 'audio')
 
+      try {
+        const response = await api.post('/student/session-history', {
+          event_type: 'call',
+          call_type: startWithVideo ? 'video' : 'audio',
+          room_id: String(roomId),
+          room_name: roomName,
+        })
+        if (response.error) throw new Error(response.message || 'Could not record call start time.')
+        const sessionId = response.data?.session?.id
+        if (!sessionId) throw new Error('Call start time was not recorded.')
+
+        if (callAttemptRef.current !== callAttempt) {
+          api.put(`/student/session-history/${encodeURIComponent(sessionId)}`, {}, { keepalive: true })
+          return
+        }
+        historySessionIdRef.current = sessionId
+      } catch (error) {
+        console.error('Failed to record call start time:', error)
+        setHistoryError('Call time could not be saved.')
+      }
     } catch (err) {
       console.error('Hardware access request failed:', err)
       setPermissionError('Camera or microphone access denied or busy.')
@@ -90,6 +131,8 @@ export default function LiveSession() {
   }
 
   const stopMediaStream = () => {
+    callAttemptRef.current += 1
+    endCallHistory()
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop())
       streamRef.current = null
@@ -150,11 +193,17 @@ export default function LiveSession() {
 
   useEffect(() => {
     return () => {
+      callAttemptRef.current += 1
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop())
       }
       if (signalingTimeoutRef.current) clearTimeout(signalingTimeoutRef.current)
       if (handRaiseTimeoutRef.current) clearTimeout(handRaiseTimeoutRef.current)
+      const sessionId = historySessionIdRef.current
+      historySessionIdRef.current = null
+      if (sessionId) {
+        api.put(`/student/session-history/${encodeURIComponent(sessionId)}`, {}, { keepalive: true })
+      }
     }
   }, [])
 
@@ -178,6 +227,11 @@ export default function LiveSession() {
       {permissionError && (
         <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-400 text-xs mb-4 flex items-center gap-2">
           <span className="font-bold">Hardware Fault:</span> {permissionError}
+        </div>
+      )}
+      {historyError && (
+        <div role="status" className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-300 text-xs mb-4">
+          {historyError}
         </div>
       )}
 

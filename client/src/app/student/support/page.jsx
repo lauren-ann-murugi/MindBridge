@@ -226,8 +226,6 @@
 'use client';
 
 import { useState } from 'react';
-import Sidebar from '@/components/common/Sidebar';
-import Topbar from '@/components/common/Topbar';
 
 export default function StudentSupport() {
   const [ticket, setTicket] = useState({ subject: '', category: 'technical', priority: 'medium', message: '' });
@@ -267,12 +265,7 @@ export default function StudentSupport() {
   );
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#09090b', color: '#fff', fontFamily: "'Inter', sans-serif" }}>
-      <Sidebar />
-      
-      <div style={{ marginLeft: '240px', flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <Topbar sidebarWidth={240} />
-        
+    <div style={{ minHeight: '100vh', background: '#09090b', color: '#fff', fontFamily: "'Inter', sans-serif" }}>
         {/* Centered Main Container Wrapper */}
         <div style={{ width: '100%', maxWidth: '1100px', margin: '0 auto', padding: '40px 24px', boxSizing: 'border-box' }}>
           
@@ -410,7 +403,6 @@ export default function StudentSupport() {
 
           </div>
         </div>
-      </div>
     </div>
   );
 }

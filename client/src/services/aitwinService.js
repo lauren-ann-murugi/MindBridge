@@ -302,35 +302,61 @@
  * Pulls real authenticated data directly from your Flask backend.
  */
 
-// Targeted port matches your backend run.py configuration exactly
-const BASE_URL = 'http://127.0.0.1:5000';
+import { API_URL } from '@/lib/constants';
+import { decodeJWT } from '@/lib/helpers';
 
-/**
- * Resolves authentication tokens directly from local storage context.
- * Patched to read the verified 'mb_token' namespace.
- */
+const BASE_URL = API_URL.replace(/\/$/, '');
+
+function getStoredAccessToken() {
+  if (typeof window === 'undefined') return null;
+
+  const candidates = ['mb_token', 'authToken']
+    .map((key) => localStorage.getItem(key))
+    .filter(Boolean)
+    .map((value) => {
+      let token = value.trim();
+      if (token.startsWith('"') && token.endsWith('"')) {
+        try {
+          token = JSON.parse(token);
+        } catch {
+          token = token.slice(1, -1);
+        }
+      }
+      return token.replace(/^Bearer\s+/i, '');
+    });
+
+  return candidates.find((token) => {
+    const claims = decodeJWT(token);
+    return claims?.exp && claims.exp * 1000 > Date.now();
+  }) || null;
+}
+
+export function hasUsableTwinSession() {
+  return Boolean(getStoredAccessToken());
+}
+
 function getAuthHeaders() {
-  if (typeof window === 'undefined') return { 'Content-Type': 'application/json' };
-  
-  // Reading key identifier mapped out from browser context
-  let token = localStorage.getItem('mb_token'); 
-  
-  // Telemetry logger outputs directly to your browser inspector tab
-  console.log("🔍 AI Twin Sync Token State:", token ? "Token Found & Injected" : "Token Missing (Triggers 401)");
+  const token = getStoredAccessToken();
+  const headers = { 'Content-Type': 'application/json' };
 
-  if (!token) {
-    return { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
-  // Strip unintended wrapped double-quotes if strings are stringified during registration
-  if (token.startsWith('"') && token.endsWith('"')) {
-    token = token.slice(1, -1);
-  }
+  return headers;
+}
 
-  return {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`
-  };
+export async function validateTwinSession() {
+  if (!hasUsableTwinSession()) return false;
+
+  try {
+    const response = await fetch(`${BASE_URL}/auth/me`, { headers: getAuthHeaders() });
+    if (response.status >= 500) return null;
+    return response.ok;
+  } catch (error) {
+    console.error('AI Twin session validation failed:', error);
+    return null;
+  }
 }
 
 // Aggregates real platform data to compute your live cognitive twin profile
@@ -339,8 +365,8 @@ export async function getTwinProfile() {
     const headers = getAuthHeaders();
     
     const [coursesRes, profileRes] = await Promise.all([
-      fetch(`${BASE_URL}/api/student/courses`, { headers }),
-      fetch(`${BASE_URL}/api/student/profile-stats`, { headers })
+      fetch(`${BASE_URL}/ai-twin/courses`, { headers }),
+      fetch(`${BASE_URL}/ai-twin/profile-stats`, { headers })
     ]);
 
     if (!coursesRes.ok || !profileRes.ok) {
@@ -349,19 +375,31 @@ export async function getTwinProfile() {
 
     const courses = await coursesRes.json();
     const stats = await profileRes.json();
+    if (!Array.isArray(courses) || !stats?.preferences) {
+      throw new Error('AI Twin profile response was incomplete.');
+    }
 
-    const strongTopics = Array.isArray(courses) ? courses.filter(c => c.quizAverage >= 80).map(c => c.topic) : [];
-    const weakTopics = Array.isArray(courses) ? courses.filter(c => c.quizAverage < 65).map(c => c.topic) : [];
+    const strongTopics = courses
+      .filter(course => course.quizAverage !== null && course.quizAverage >= 80)
+      .map(course => course.topic);
+    const weakTopics = courses
+      .filter(course => course.quizAverage !== null && course.quizAverage < 65)
+      .map(course => course.topic);
 
     return {
-      learningStyle: stats.preferredStyle || "Visual/Practical Sandbox",
-      bestFocusWindow: stats.peakFocusHours || "19:00 - 21:00",
       strongTopics: strongTopics.slice(0, 2),
       weakTopics: weakTopics.slice(0, 2),
-      focusDepth: stats.currentFocusDepth || 7,
-      retention: stats.aggregateRetentionRate || 80,
-      currentStreak: stats.loginStreak || 1,
-      hoursStudiedThisWeek: stats.weeklyStudyHours || 0
+      preferences: stats.preferences,
+      currentStreak: stats.currentStreak ?? 0,
+      weeklyStudySeconds: stats.weeklyStudySeconds ?? 0,
+      quizAccuracy: stats.quizAccuracy,
+      quizAttempts: stats.quizAttempts || 0,
+      completedLessons: stats.completedLessons || 0,
+      trackedLessons: stats.trackedLessons || 0,
+      activeDaysThisWeek: stats.activeDaysThisWeek || 0,
+      courseOfStudy: stats.courseOfStudy || '',
+      enrolledCourses: Array.isArray(stats.enrolledCourses) ? stats.enrolledCourses : [],
+      preferredCourses: stats.preferredCourses || ''
     };
   } catch (error) {
     console.error("Failed to compile profile metrics:", error);
@@ -372,16 +410,20 @@ export async function getTwinProfile() {
 // Generates live weekly metrics based on actual retention calculations
 export async function getRetentionWave() {
   try {
-    const res = await fetch(`${BASE_URL}/api/student/retention-logs`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error(`Retention analytics unavailable. Status: ${res.status}`);
+    const res = await fetch(`${BASE_URL}/ai-twin/activity-week`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error(`Study activity unavailable. Status: ${res.status}`);
     
     const logs = await res.json();
+    if (!Array.isArray(logs.days) || !Array.isArray(logs.studyMinutes) || typeof logs.dailyTargetMinutes !== 'number') {
+      throw new Error('Study activity response was incomplete.');
+    }
     return {
-      labels: logs.days || ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      labels: logs.days,
       datasets: [
-        { label: "Projected Decay", data: logs.projected || [100, 90, 85, 80, 75, 70, 65] },
-        { label: "Actual Active Retention", data: logs.active || [100, 95, 92, 89, 88, 86, 82] }
-      ]
+        { label: "Portal activity", data: logs.studyMinutes, unit: "min" },
+        { label: "Daily target", data: logs.days.map(() => logs.dailyTargetMinutes), unit: "min" }
+      ],
+      hasActivity: logs.studyMinutes.some(minutes => minutes > 0),
     };
   } catch (error) {
     console.error("Retention matrix gather failed:", error);
@@ -392,23 +434,18 @@ export async function getRetentionWave() {
 // Queries the course currently being tracked to display your true progress trajectory
 export async function getMasteryFlow() {
   try {
-    const res = await fetch(`${BASE_URL}/api/student/courses/active`, { headers: getAuthHeaders() });
+    const res = await fetch(`${BASE_URL}/ai-twin/courses/active`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error(`Active horizon route failed. Status: ${res.status}`);
     
     const activeTrack = await res.json();
     
-    let depthClassification = "Beginner";
-    if (activeTrack.completionPercentage >= 80) depthClassification = "Master";
-    else if (activeTrack.completionPercentage >= 60) depthClassification = "Advanced";
-    else if (activeTrack.completionPercentage >= 35) depthClassification = "Skilled";
-    else if (activeTrack.completionPercentage >= 15) depthClassification = "Learner";
-
     return {
-      courseName: activeTrack.courseName || "No Active Course Selected",
-      knowledgeDepth: activeTrack.knowledgeDepth || depthClassification,
-      velocityVector: activeTrack.velocityVector || `+0% progress / week`,
-      predictedDaysToMastery: activeTrack.predictedDaysToMastery || "---",
-      completionPercentage: activeTrack.completionPercentage || 0
+      courseName: activeTrack.courseName,
+      hasCourse: activeTrack.hasCourse,
+      completionPercentage: activeTrack.completionPercentage ?? 0,
+      completedLessons: activeTrack.completedLessons ?? 0,
+      totalLessons: activeTrack.totalLessons ?? 0,
+      lessonsThisWeek: activeTrack.completedThisWeek ?? 0,
     };
   } catch (error) {
     console.error("Mastery mapping tracking failure:", error);
@@ -419,41 +456,43 @@ export async function getMasteryFlow() {
 // Aggregates real system actions into the timeline
 export async function getNeuralLogs() {
   try {
-    const res = await fetch(`${BASE_URL}/api/student/system-logs`, { headers: getAuthHeaders() });
+    const res = await fetch(`${BASE_URL}/ai-twin/activity`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error(`System log timeline sync failed. Status: ${res.status}`);
     
     const logs = await res.json();
-    if (!Array.isArray(logs)) return [];
+    if (!Array.isArray(logs)) throw new Error('Activity log response was invalid.');
 
-    return logs.sort((a, b) => b.id.localeCompare(a.id));
+    return logs;
   } catch (error) {
     console.error("Failed compiling stream logs:", error);
-    return [];
+    throw error;
   }
 }
 
 // Loads verified achievements directly from your student rewards profile
 export async function getTrophies() {
   try {
-    const res = await fetch(`${BASE_URL}/api/student/achievements`, { headers: getAuthHeaders() });
+    const res = await fetch(`${BASE_URL}/ai-twin/achievements`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error(`Vault fetch failed. Status: ${res.status}`);
-    return await res.json(); 
+    const trophies = await res.json();
+    if (!Array.isArray(trophies)) throw new Error('Achievement response was invalid.');
+    return trophies;
   } catch (error) {
     console.error("Trophy mapping retrieval aborted:", error);
-    return [];
+    throw error;
   }
 }
 
 // Calls your telemetry synchronization execution controller on the backend
 export async function syncTwinNow() {
   try {
-    const syncResponse = await fetch(`${BASE_URL}/api/student/twin/sync`, {
+    const syncResponse = await fetch(`${BASE_URL}/ai-twin/sync`, {
       method: 'POST',
       headers: getAuthHeaders()
     });
     return syncResponse.ok;
   } catch (error) {
     console.error("Sync telemetry sequence structural crash:", error);
-    return false;
+    throw error;
   }
 }

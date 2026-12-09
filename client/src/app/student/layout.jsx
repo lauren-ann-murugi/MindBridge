@@ -66,20 +66,30 @@
 
 'use client'
 
+import { useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { NotificationProvider } from '@/context/NotificationContext'
 import Sidebar from '@/components/common/Sidebar'
+import StudyProgressTracker from '@/components/common/StudyProgressTracker'
 import Topbar from '@/components/common/Topbar'
+import { ROUTES } from '@/lib/constants'
 
 export default function StudentLayout({ children }) {
-  // Maintaining your dynamic layout width configuration tracking
-  const sidebarWidth = 240 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const sidebarWidth = sidebarCollapsed ? 68 : 240
+  const pathname = usePathname()
 
   return (
-    <NotificationProvider> {/* 🛟 WRAP THE ENTIRE LAYOUT FRAME HERE */}
+    <NotificationProvider>
+      <StudyProgressTracker />
       <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#fff' }}>
         
         {/* Navigation Sidebar Drawer Shell */}
-        <Sidebar subtitle="Student Portal" />
+        <Sidebar
+          subtitle="Student Portal"
+          collapsed={sidebarCollapsed}
+          onCollapsedChange={setSidebarCollapsed}
+        />
 
         {/* Core Layout Interface Panel Viewport wrapper */}
         <div style={{ 
@@ -89,7 +99,7 @@ export default function StudentLayout({ children }) {
         }}>
           
           {/* Header Utilities Dashboard Control Panel */}
-          <Topbar sidebarWidth={sidebarWidth} />
+          <Topbar sidebarWidth={sidebarWidth} hideSearch={pathname === ROUTES.SETTINGS} />
 
           {/* Dynamic Page Components Mounting Node Slot */}
           <main style={{ padding: '24px' }}>

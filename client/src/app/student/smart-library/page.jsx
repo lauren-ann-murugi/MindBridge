@@ -2817,24 +2817,18 @@ export default function SmartLibrary() {
           SUMMARY MODAL
       ====================================================== */}
 
-      <SummarizeModal
-
-        isOpen={
-          summarizeModal.isOpen
-        }
-
-        onClose={() =>
-          setSummarizeModal({
-            isOpen: false,
-            material: null
-          })
-        }
-
-        material={
-          summarizeModal.material
-        }
-
-      />
+      {summarizeModal.isOpen && (
+        <SummarizeModal
+          isOpen
+          onClose={() =>
+            setSummarizeModal({
+              isOpen: false,
+              material: null
+            })
+          }
+          material={summarizeModal.material}
+        />
+      )}
 
 
       {/* ======================================================

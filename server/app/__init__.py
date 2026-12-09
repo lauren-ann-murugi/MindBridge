@@ -137,6 +137,31 @@ def create_app(config_name='development'):
     with app.app_context():
         from .routes import auth_bp, student_bp, courses_bp, admin_bp, team_rooms_bp, battles_bp, library_bp, revision_bp, ai_twin_bp
         from . import models
+        from .models import AccountSecurity, LoginSession, RevokedToken, User
+
+        @jwt.token_in_blocklist_loader
+        def is_token_revoked(jwt_header, jwt_payload):
+            if RevokedToken.query.filter_by(jti=jwt_payload['jti']).first() is not None:
+                return True
+
+            user = User.query.get(jwt_payload.get('sub'))
+            if user is None or not user.is_active:
+                return True
+
+            security = AccountSecurity.query.get(user.id)
+            current_epoch = security.auth_epoch if security else 0
+            if jwt_payload.get('security_epoch', 0) != current_epoch:
+                return True
+
+            session_id = jwt_payload.get('session_id')
+            if session_id:
+                session = LoginSession.query.filter_by(
+                    id=session_id,
+                    user_id=user.id,
+                ).first()
+                return session is None or session.revoked_at is not None
+
+            return False
         
 
         app.register_blueprint(auth_bp, url_prefix='/api/auth')

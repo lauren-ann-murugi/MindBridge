@@ -67,15 +67,242 @@
 
 from flask import jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
-from app.models import User, AIConversation, Progress, Flashcard
-from app.models.course_enrollment import CourseEnrollment
-from app.models.course import Course
-from app.models.battle import Battle
-from app.models.resource import Resource
-from app import db
+from app.models import (
+    AITwinPreferences,
+    Course,
+    CourseEnrollment,
+    DailyStudyActivity,
+    Lesson,
+    Progress,
+    Quiz,
+    StudentBattleResult,
+    StudentLearningPreferences,
+    StudentQuizAttempt,
+    Unit,
+    User,
+)
 from sqlalchemy import desc
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from . import ai_twin_bp
+from app.models.ai_twin_preferences import AI_TWIN_DEFAULTS
+
+
+_TWIN_COPY = {
+    'English': {
+        'voice': {
+            'friendly': "Let's make your next study block count.",
+            'direct': 'Here is a practical next step.',
+            'patient': "We'll build this one step at a time.",
+            'challenging': 'Take on a focused challenge next.',
+        },
+        'no_quiz': 'No completed quiz attempts are recorded yet, so quiz accuracy is not available.',
+        'quiz_stats': '{accuracy}% quiz accuracy across {attempts} recorded attempts.',
+        'study_stats': '{hours}h {minutes}m of portal activity across {days} active days in the last 7 days.',
+        'lesson_stats': '{completed} lessons completed ({tracked} lessons have recorded progress).',
+        'progress_off': 'Progress metrics are excluded from this recommendation, as requested.',
+        'personalization_off': 'Study-history personalization is off; this uses general guidance only.',
+        'next_step': 'Next step: {teaching}',
+        'focus_intro': 'Focus plan · {duration} minutes',
+        'focus_recall': 'Start with {minutes} minutes of recall about {topic}.',
+        'focus_practice': 'Use the remaining time to {teaching}',
+        'focus_finish': 'Finish by checking your understanding and noting what needs another review.',
+        'challenge': 'For an extra challenge, apply the idea to a new example.',
+        'foundation': 'Start with the core idea before moving to a harder example.',
+        'adaptive': 'If this feels easy, try a more challenging application.',
+        'quiz_format': {
+            'mixed': 'mixed',
+            'multiple-choice': 'multiple-choice',
+            'short-answer': 'short-answer',
+        },
+        'teaching': {
+            'examples': 'work through one example about {topic}, then solve a similar question without notes.',
+            'step-by-step': 'review one idea about {topic}, explain it in your own words, then test yourself.',
+            'questions': 'ask yourself what you remember about {topic}, what is unclear, and how you would apply it.',
+            'summaries': 'review {topic}, then write a short summary from memory and check it against your notes.',
+        },
+        'quiz_prompt': 'Finish with one {format} practice question.',
+    },
+    'French': {
+        'voice': {
+            'friendly': 'Faisons de votre prochaine séance un moment utile.',
+            'direct': 'Voici une prochaine étape concrète.',
+            'patient': 'Avançons étape par étape.',
+            'challenging': 'Relevez un défi ciblé ensuite.',
+        },
+        'no_quiz': "Aucune tentative de quiz n'est encore enregistrée; le taux de réussite n'est pas disponible.",
+        'quiz_stats': '{accuracy}% de bonnes réponses sur {attempts} tentatives enregistrées.',
+        'study_stats': '{hours} h {minutes} min de présence sur le portail pendant {days} jours actifs sur les 7 derniers jours.',
+        'lesson_stats': '{completed} leçons terminées ({tracked} leçons ont une progression enregistrée).',
+        'progress_off': 'Les indicateurs de progression sont exclus de cette recommandation, conformément à vos préférences.',
+        'personalization_off': "La personnalisation selon l'historique est désactivée; seuls des conseils généraux sont utilisés.",
+        'next_step': 'Prochaine étape : {teaching}',
+        'focus_intro': 'Plan de travail · {duration} minutes',
+        'focus_recall': 'Commencez par {minutes} minutes de rappel sur {topic}.',
+        'focus_practice': 'Utilisez le temps restant pour {teaching}',
+        'focus_finish': 'Terminez en vérifiant votre compréhension et en notant les points à revoir.',
+        'challenge': 'Pour aller plus loin, appliquez cette idée à un nouvel exemple.',
+        'foundation': "Commencez par l'idée essentielle avant de passer à un exemple plus difficile.",
+        'adaptive': 'Si cela vous semble facile, essayez une application plus exigeante.',
+        'quiz_format': {
+            'mixed': 'questions variées',
+            'multiple-choice': 'questions à choix multiples',
+            'short-answer': 'questions à réponse courte',
+        },
+        'teaching': {
+            'examples': 'étudiez un exemple sur {topic}, puis résolvez une question similaire sans notes.',
+            'step-by-step': 'revoyez une idée sur {topic}, expliquez-la avec vos mots, puis testez-vous.',
+            'questions': 'demandez-vous ce que vous retenez sur {topic}, ce qui reste flou et comment l’appliquer.',
+            'summaries': 'revoyez {topic}, rédigez un bref résumé de mémoire, puis comparez-le à vos notes.',
+        },
+        'quiz_prompt': 'Terminez par une question de pratique : {format}.',
+    },
+    'Spanish': {
+        'voice': {
+            'friendly': 'Hagamos que tu próxima sesión de estudio valga la pena.',
+            'direct': 'Este es un siguiente paso práctico.',
+            'patient': 'Avancemos paso a paso.',
+            'challenging': 'Elige un reto concreto para continuar.',
+        },
+        'no_quiz': 'Aún no hay intentos de cuestionario registrados, así que no se muestra una precisión.',
+        'quiz_stats': '{accuracy}% de aciertos en {attempts} intentos registrados.',
+        'study_stats': '{hours} h {minutes} min de actividad en el portal durante {days} días de los últimos 7.',
+        'lesson_stats': '{completed} lecciones completadas ({tracked} tienen progreso registrado).',
+        'progress_off': 'Las métricas de progreso se excluyen de esta recomendación, tal como elegiste.',
+        'personalization_off': 'La personalización basada en el historial está desactivada; se usan consejos generales.',
+        'next_step': 'Siguiente paso: {teaching}',
+        'focus_intro': 'Plan de estudio · {duration} minutos',
+        'focus_recall': 'Empieza con {minutes} minutos para recordar lo que sabes sobre {topic}.',
+        'focus_practice': 'Usa el tiempo restante para {teaching}',
+        'focus_finish': 'Termina comprobando lo aprendido y anotando qué debes repasar.',
+        'challenge': 'Para un reto adicional, aplica la idea a un ejemplo nuevo.',
+        'foundation': 'Empieza con la idea principal antes de pasar a un ejemplo más difícil.',
+        'adaptive': 'Si te resulta fácil, prueba una aplicación más exigente.',
+        'quiz_format': {
+            'mixed': 'preguntas variadas',
+            'multiple-choice': 'preguntas de opción múltiple',
+            'short-answer': 'preguntas de respuesta breve',
+        },
+        'teaching': {
+            'examples': 'resuelve un ejemplo sobre {topic} y después otro similar sin consultar tus notas.',
+            'step-by-step': 'repasa una idea sobre {topic}, explícala con tus palabras y luego ponte a prueba.',
+            'questions': 'pregúntate qué recuerdas de {topic}, qué no está claro y cómo lo aplicarías.',
+            'summaries': 'repasa {topic}, escribe un breve resumen de memoria y compáralo con tus notas.',
+        },
+        'quiz_prompt': 'Termina con una pregunta de práctica: {format}.',
+    },
+    'Swahili': {
+        'voice': {
+            'friendly': 'Tufanye kipindi chako kijacho cha kujifunza kiwe na manufaa.',
+            'direct': 'Hii ndiyo hatua inayofuata.',
+            'patient': 'Tutaendelea hatua kwa hatua.',
+            'challenging': 'Chagua changamoto mahususi inayofuata.',
+        },
+        'no_quiz': 'Bado hakuna jaribio la chemsha bongo lililorekodiwa; usahihi hauwezi kuonyeshwa.',
+        'quiz_stats': 'Usahihi wa {accuracy}% katika majaribio {attempts} yaliyorekodiwa.',
+        'study_stats': 'Muda wa matumizi ya tovuti: saa {hours} dakika {minutes} katika siku {days} kati ya siku 7 zilizopita.',
+        'lesson_stats': 'Masomo {completed} yamekamilika ({tracked} yana maendeleo yaliyorekodiwa).',
+        'progress_off': 'Vipimo vya maendeleo havitumiki katika pendekezo hili, kama ulivyochagua.',
+        'personalization_off': 'Ubinafsishaji kwa historia ya masomo umezimwa; mwongozo wa jumla pekee unatumika.',
+        'next_step': 'Hatua inayofuata: {teaching}',
+        'focus_intro': 'Mpango wa kujifunza · dakika {duration}',
+        'focus_recall': 'Anza kwa dakika {minutes} za kukumbuka unachojua kuhusu {topic}.',
+        'focus_practice': 'Tumia muda uliobaki kufanya hivi: {teaching}',
+        'focus_finish': 'Malizia kwa kujipima na kuandika mambo ya kupitia tena.',
+        'challenge': 'Kwa changamoto zaidi, tumia wazo hili katika mfano mpya.',
+        'foundation': 'Anza na wazo kuu kabla ya kujaribu mfano mgumu zaidi.',
+        'adaptive': 'Ikiwa hili ni rahisi, jaribu matumizi yenye changamoto zaidi.',
+        'quiz_format': {
+            'mixed': 'maswali mchanganyiko',
+            'multiple-choice': 'maswali ya kuchagua jibu',
+            'short-answer': 'maswali ya majibu mafupi',
+        },
+        'teaching': {
+            'examples': 'fanya mfano mmoja kuhusu {topic}, kisha jibu swali linalofanana bila kuangalia dondoo.',
+            'step-by-step': 'pitia wazo moja kuhusu {topic}, lieleze kwa maneno yako, kisha jipime.',
+            'questions': 'jiulize unakumbuka nini kuhusu {topic}, nini hakiko wazi, na ungetumiaje ujuzi huo.',
+            'summaries': 'pitia {topic}, andika muhtasari mfupi bila dondoo, kisha uulinganishe na dondoo zako.',
+        },
+        'quiz_prompt': 'Malizia kwa swali moja la mazoezi: {format}.',
+    },
+}
+
+
+def _twin_preferences_for(user_id):
+    preferences = AITwinPreferences.query.get(user_id)
+    return preferences.to_dict() if preferences else AI_TWIN_DEFAULTS.copy()
+
+
+def _study_streak(dates):
+    date_set = set(dates)
+    today = date.today()
+    cursor = today if today in date_set else today - timedelta(days=1)
+    streak = 0
+    while cursor in date_set:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
+def _study_snapshot(user_id):
+    today = date.today()
+    week_start = today - timedelta(days=6)
+    activities = DailyStudyActivity.query.filter(
+        DailyStudyActivity.user_id == user_id,
+        DailyStudyActivity.study_date >= week_start,
+        DailyStudyActivity.study_date <= today,
+    ).all()
+    all_study_dates = [
+        activity.study_date
+        for activity in DailyStudyActivity.query.filter(
+            DailyStudyActivity.user_id == user_id,
+            DailyStudyActivity.seconds_studied > 0,
+        ).all()
+    ]
+    attempts = StudentQuizAttempt.query.filter_by(user_id=user_id).all()
+    progress = Progress.query.filter_by(user_id=user_id).all()
+    questions = sum(attempt.question_count for attempt in attempts)
+    correct = sum(attempt.correct_answers for attempt in attempts)
+
+    return {
+        'weeklyStudySeconds': sum(activity.seconds_studied for activity in activities),
+        'activeDaysThisWeek': sum(activity.seconds_studied > 0 for activity in activities),
+        'currentStreak': _study_streak(all_study_dates),
+        'quizAccuracy': round(correct / questions * 100) if questions else None,
+        'quizAttempts': len(attempts),
+        'completedLessons': sum(bool(record.completed) for record in progress),
+        'trackedLessons': len(progress),
+    }
+
+
+def _course_progress(user_id, course_id):
+    total_lessons = Lesson.query.join(Unit, Lesson.unit_id == Unit.id).filter(
+        Unit.course_id == course_id,
+    ).count()
+    records = (
+        Progress.query
+        .join(Lesson, Progress.lesson_id == Lesson.id)
+        .join(Unit, Lesson.unit_id == Unit.id)
+        .filter(Progress.user_id == user_id, Unit.course_id == course_id)
+        .all()
+    )
+    progress_by_lesson = {record.lesson_id: record for record in records}
+    completed = sum(bool(record.completed) for record in progress_by_lesson.values())
+    progress_points = sum(
+        100 if record.completed else min(100, max(0, record.completion_percentage or 0))
+        for record in progress_by_lesson.values()
+    )
+    week_ago = datetime.utcnow() - timedelta(days=7)
+    completed_this_week = sum(
+        bool(record.completed)
+        and (record.completed_at or record.updated_at or datetime.min) >= week_ago
+        for record in records
+    )
+    return {
+        'totalLessons': total_lessons,
+        'completedLessons': completed,
+        'completedThisWeek': completed_this_week,
+        'completionPercentage': round(progress_points / total_lessons) if total_lessons else 0,
+    }
 
 # =====================================================================
 # 1. DYNAMIC COGNITIVE INFERENCE ENDPOINT
@@ -91,73 +318,153 @@ def handle_twin_inference():
     except Exception:
         return jsonify({'error': 'Unauthorized pipeline session key'}), 401
 
-    data = request.get_json() or {}
-    user_prompt = data.get('prompt', '').lower()
-    
-    # --- DYNAMIC PROFILE CONTEXT GATHERING ---
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'A valid action is required'}), 400
+
     try:
-        # 1. Fetch user progress data
-        completed_lessons = Progress.query.filter_by(user_id=user_id, completed=True).count()
-        total_lessons = Progress.query.filter_by(user_id=user_id).count()
-        retention = int((completed_lessons / total_lessons) * 100) if total_lessons else 75
-        
-        # 2. Fetch enrollment status and quiz averages
-        enrollments = CourseEnrollment.query.filter_by(user_id=user_id).all()
-        weak_topics = []
-        strong_topics = []
-        
-        for enc in enrollments:
-            course = Course.query.get(enc.course_id)
-            if course:
-                title = course.title
-                quiz_avg = getattr(enc, 'quiz_average', 80)
-                if quiz_avg < 75:
-                    weak_topics.append(f"{title} ({quiz_avg}% Quiz Avg)")
-                else:
-                    strong_topics.append(f"{title} ({quiz_avg}% Quiz Avg)")
+        preferences = _twin_preferences_for(user_id)
+        snapshot = _study_snapshot(user_id)
+        action = data.get('action', 'insight')
+        if not isinstance(action, str) or action not in {'insight', 'focus'}:
+            return jsonify({'error': 'Action must be insight or focus'}), 400
 
-        # Fallback layout descriptions if data logs are sparse
-        weakness_summary = ", ".join(weak_topics) if weak_topics else "None detected yet! Keep pushing your quiz baselines."
-        strength_summary = ", ".join(strong_topics) if strong_topics else "Core initialization tracks in progress."
+        personalization = preferences['aiPersonalization']
+        progress_tracking = preferences['aiProgressTracking']
+        duration = data.get('duration_minutes', 45)
+        if action == 'focus' and (
+            isinstance(duration, bool)
+            or not isinstance(duration, int)
+            or not 10 <= duration <= 180
+        ):
+            return jsonify({'error': 'Focus duration must be between 10 and 180 minutes'}), 400
 
-        # --- CONTEXTUALLY AWARE AI RESPONSE ENGINE ---
-        if "focus" in user_prompt or "sequence" in user_prompt:
-            # Response customized for "Initialize Focus Sequence"
-            ai_response = (
-                f"Aethelgard Focus Pipeline synchronized successfully.\n\n"
-                f"🎯 **Target Priority Track:** Based on your current sync metrics, we need to bolster areas under 75% retention.\n"
-                f"⚠️ **Identified Focus Vectors:** {weakness_summary}\n"
-                f"📈 **Current Learning Velocity:** You have locked down {completed_lessons} modules cleanly. "
-                f"Your target session depth is configured to optimize memory weight parameters."
+        requested_topic = data.get('topic')
+        if requested_topic is not None and (
+            not isinstance(requested_topic, str) or len(requested_topic) > 160
+        ):
+            return jsonify({'error': 'Focus topic must be text with 160 characters or fewer'}), 400
+
+        manual_topics = [
+            topic.strip()
+            for topic in preferences['aiWeakTopics'].split(',')
+            if topic.strip()
+        ] if personalization else []
+        preferred_subjects = [
+            subject.strip()
+            for subject in preferences['aiPreferredSubjects'].split(',')
+            if subject.strip()
+        ] if personalization else []
+        priority_topic = (
+            requested_topic.strip()
+            if personalization and isinstance(requested_topic, str) and requested_topic.strip()
+            else (manual_topics or preferred_subjects or ['your next lesson'])[0]
+        )
+        copy = _TWIN_COPY.get(preferences['aiLanguage'], _TWIN_COPY['English'])
+        voice = copy['voice'][preferences['aiPersonality']]
+        teaching = copy['teaching'][preferences['aiTeachingStyle']].format(topic=priority_topic)
+        detail = preferences['aiResponseDetail']
+        if preferences['aiDifficulty'] == 'beginner':
+            difficulty_guidance = copy['foundation']
+        elif preferences['aiDifficulty'] == 'advanced':
+            difficulty_guidance = copy['challenge']
+        elif (
+            personalization
+            and progress_tracking
+            and snapshot['quizAccuracy'] is not None
+            and snapshot['quizAccuracy'] < 65
+        ):
+            difficulty_guidance = copy['foundation']
+        elif (
+            personalization
+            and progress_tracking
+            and snapshot['quizAccuracy'] is not None
+            and snapshot['quizAccuracy'] >= 85
+        ):
+            difficulty_guidance = copy['challenge']
+        else:
+            difficulty_guidance = copy['adaptive']
+        sections = [f"{preferences['aiTwinName']}: {voice}"]
+
+        if progress_tracking:
+            if snapshot['quizAccuracy'] is None:
+                sections.append(copy['no_quiz'])
+            else:
+                sections.append(
+                    copy['quiz_stats'].format(
+                        accuracy=snapshot['quizAccuracy'],
+                        attempts=snapshot['quizAttempts'],
+                    )
+                )
+            sections.append(
+                copy['study_stats'].format(
+                    hours=snapshot['weeklyStudySeconds'] // 3600,
+                    minutes=(snapshot['weeklyStudySeconds'] % 3600) // 60,
+                    days=snapshot['activeDaysThisWeek'],
+                )
+            )
+            sections.append(
+                copy['lesson_stats'].format(
+                    completed=snapshot['completedLessons'],
+                    tracked=snapshot['trackedLessons'],
+                )
             )
         else:
-            # Response customized for "Request Neural Insights"
-            ai_response = (
-                f"Aethelgard Core Analytical Diagnostic Output compiled.\n\n"
-                f"📊 **Progress Metrics:** Overall syllabus retention stands at {retention}% across {total_lessons} tracked nodes.\n"
-                f"🛡️ **Demonstrated Strengths:** {strength_summary}\n"
-                f"🔍 **Core Vulnerabilities:** Your MindBridge Twin flags vulnerabilities in: {weakness_summary}. "
-                f"Revisiting these items via the Flashcard Vault will optimize your aggregate active retention score."
+            sections.append(copy['progress_off'])
+
+        if not personalization:
+            sections.append(copy['personalization_off'])
+
+        if action == 'focus':
+            recall_minutes = max(5, duration // 5)
+            sections.append(copy['focus_intro'].format(duration=duration))
+            sections.append(copy['focus_recall'].format(minutes=recall_minutes, topic=priority_topic))
+            if preferences['aiAssistanceLevel'] == 'low':
+                sections.append(copy['next_step'].format(teaching=teaching))
+            else:
+                sections.append(copy['focus_practice'].format(teaching=teaching))
+                sections.append(copy['focus_finish'])
+            sections.append(copy['quiz_prompt'].format(
+                format=copy['quiz_format'][preferences['aiQuizPreference']],
+            ))
+        else:
+            sections.append(copy['next_step'].format(teaching=teaching))
+            if preferences['aiAssistanceLevel'] == 'balanced':
+                sections.append(copy['focus_finish'])
+            elif preferences['aiAssistanceLevel'] == 'high':
+                sections.append(copy['focus_practice'].format(teaching=teaching))
+
+        sections.append(difficulty_guidance)
+
+        if detail == 'concise':
+            recommendation = (
+                f"{copy['focus_intro'].format(duration=duration)}\n"
+                f"{copy['focus_practice' if preferences['aiAssistanceLevel'] != 'low' else 'next_step'].format(teaching=teaching)}"
+                if action == 'focus'
+                else copy['next_step'].format(teaching=teaching)
             )
+            sections = [sections[0], recommendation, difficulty_guidance]
+        elif detail == 'detailed' or preferences['aiAssistanceLevel'] == 'high':
+            if action != 'focus':
+                sections.append(copy['quiz_prompt'].format(
+                    format=copy['quiz_format'][preferences['aiQuizPreference']],
+                ))
 
         return jsonify({
-            "success": True,
-            "response": ai_response,
-            "metrics": {
-                "tokens_processed": len(user_prompt) * 2,
-                "latency_ms": 95
-            }
+            'response': '\n\n'.join(sections),
+            'action': action,
+            'source': 'account preferences and recorded study activity',
         }), 200
 
     except Exception as e:
-        print(f"❌ Error handling twin cognitive inference structural evaluation: {e}")
-        return jsonify({"error": "Cognitive engine analysis failure"}), 500
+        print(f'AI Twin recommendation failed: {e}')
+        return jsonify({'error': 'Could not generate an AI Twin recommendation'}), 500
 
 
 # =====================================================================
-# 2. CORE TELEMETRY SYNC ENDPOINT
+# 2. LIVE DATA REFRESH ENDPOINT
 # =====================================================================
-@ai_twin_bp.route('/student/twin/sync', methods=['POST', 'OPTIONS'])
+@ai_twin_bp.route('/ai-twin/sync', methods=['POST', 'OPTIONS'])
 def sync_twin_now():
     if request.method == 'OPTIONS':
         return jsonify({"message": "Preflight OK"}), 200
@@ -170,20 +477,20 @@ def sync_twin_now():
 
     try:
         return jsonify({
-            "status": "synchronized",
-            "timestamp": datetime.utcnow().isoformat(),
-            "message": "Twin synchronization sequence executed cleanly."
+            'status': 'refreshed',
+            'timestamp': datetime.utcnow().isoformat(),
+            'study': _study_snapshot(user_id),
         }), 200
     except Exception as e:
-        print(f"❌ Critical error executing sync pipeline: {e}")
-        return jsonify({"error": "Internal synchronization runner crash"}), 500
+        print(f'AI Twin data refresh failed: {e}')
+        return jsonify({'error': 'Could not refresh AI Twin data'}), 500
 
 
 # =====================================================================
 # 3. DASHBOARD METRICS HYDRATION ENDPOINTS
 # =====================================================================
 
-@ai_twin_bp.route('/student/profile-stats', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/profile-stats', methods=['GET'])
 @jwt_required()
 def get_profile_stats():
     user_id = get_jwt_identity()
@@ -191,214 +498,221 @@ def get_profile_stats():
     if not user:
         return jsonify({'error': 'User not found'}), 404
 
-    try:
-        total_flashcards = Flashcard.query.filter_by(user_id=user_id).count()
-    except Exception:
-        total_flashcards = 0
-
-    try:
-        completed_lessons = Progress.query.filter_by(user_id=user_id, completed=True).count()
-        total_progress_nodes = Progress.query.filter_by(user_id=user_id).count()
-        retention_percent = int((completed_lessons / total_progress_nodes) * 100) if total_progress_nodes else 75
-    except Exception:
-        completed_lessons = 0
-        retention_percent = 75
-    
-    computed_focus = min(10, max(4, int(completed_lessons / 3))) if completed_lessons else 6
+    snapshot = _study_snapshot(user_id)
+    learning_preferences = StudentLearningPreferences.query.get(user_id)
+    enrollments = CourseEnrollment.query.filter_by(user_id=user_id).all()
+    enrolled_course_names = [
+        course.title
+        for enrollment in enrollments
+        if (course := Course.query.get(enrollment.course_id))
+    ]
 
     return jsonify({
-        "preferredStyle": "Visual/Practical Sandbox",
-        "peakFocusHours": "19:00 - 21:00",
-        "currentFocusDepth": computed_focus,
-        "aggregateRetentionRate": retention_percent,
-        "loginStreak": getattr(user, 'streak_count', 5),
-        "weeklyStudyHours": round((completed_lessons * 0.4) + (total_flashcards * 0.05), 1)
+        'quizAccuracy': snapshot['quizAccuracy'],
+        'quizAttempts': snapshot['quizAttempts'],
+        'completedLessons': snapshot['completedLessons'],
+        'trackedLessons': snapshot['trackedLessons'],
+        'currentStreak': snapshot['currentStreak'],
+        'activeDaysThisWeek': snapshot['activeDaysThisWeek'],
+        'weeklyStudySeconds': snapshot['weeklyStudySeconds'],
+        'courseOfStudy': user.major or '',
+        'enrolledCourses': enrolled_course_names,
+        'preferredCourses': learning_preferences.preferred_courses if learning_preferences else '',
+        'preferences': _twin_preferences_for(user_id),
     }), 200
 
 
-@ai_twin_bp.route('/student/courses', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/courses', methods=['GET'])
 @jwt_required()
 def get_student_courses():
     user_id = get_jwt_identity()
-    try:
-        enrollments = CourseEnrollment.query.filter_by(user_id=user_id).all()
-    except Exception:
-        enrollments = []
-    
+
+    enrollments = CourseEnrollment.query.filter_by(user_id=user_id).order_by(
+        CourseEnrollment.enrolled_at.desc(),
+    ).all()
     courses_payload = []
     for enc in enrollments:
-        try:
-            course = Course.query.get(enc.course_id)
-            if course:
-                quiz_avg = getattr(enc, 'quiz_average', 80)
-                courses_payload.append({
-                    "id": f"crs-{course.id}",
-                    "title": course.title,
-                    "topic": getattr(course, 'subject_tag', 'General Track'),
-                    "quizAverage": quiz_avg,
-                    "progress": getattr(enc, 'progress_percentage', 0),
-                    "weeklyDelta": 14 if quiz_avg >= 80 else 5,
-                    "daysRemainingEstimation": 6 if quiz_avg >= 80 else 15
-                })
-        except Exception:
+        course = Course.query.get(enc.course_id)
+        if not course:
             continue
-            
+
+        progress = _course_progress(user_id, course.id)
+        attempts = (
+            StudentQuizAttempt.query
+            .join(Quiz, StudentQuizAttempt.quiz_id == Quiz.id)
+            .join(Lesson, Quiz.lesson_id == Lesson.id)
+            .join(Unit, Lesson.unit_id == Unit.id)
+            .filter(StudentQuizAttempt.user_id == user_id, Unit.course_id == course.id)
+            .all()
+        )
+        question_count = sum(attempt.question_count for attempt in attempts)
+        correct_count = sum(attempt.correct_answers for attempt in attempts)
+        courses_payload.append({
+            'id': course.id,
+            'title': course.title,
+            'topic': course.title,
+            'quizAverage': round(correct_count / question_count * 100) if question_count else None,
+            'progress': progress['completionPercentage'],
+            'lessonsCompleted': progress['completedLessons'],
+            'totalLessons': progress['totalLessons'],
+            'lessonsThisWeek': progress['completedThisWeek'],
+        })
+
     return jsonify(courses_payload), 200
 
 
-@ai_twin_bp.route('/student/retention-logs', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/activity-week', methods=['GET'])
 @jwt_required()
 def get_retention_logs():
     user_id = get_jwt_identity()
-    
-    try:
-        completed = Progress.query.filter_by(user_id=user_id, completed=True).count()
-        total = Progress.query.filter_by(user_id=user_id).count()
-        retention = int((completed / total) * 100) if total else 80
-    except Exception:
-        retention = 80
+    today = date.today()
+    week_start = today - timedelta(days=6)
+    activities = {
+        activity.study_date: activity.seconds_studied
+        for activity in DailyStudyActivity.query.filter(
+            DailyStudyActivity.user_id == user_id,
+            DailyStudyActivity.study_date >= week_start,
+            DailyStudyActivity.study_date <= today,
+        ).all()
+    }
+    preferences = StudentLearningPreferences.query.get(user_id)
+    target_minutes = preferences.daily_study_target if preferences else 30
 
     return jsonify({
-        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-        "projected": [retention + 4, retention + 2, retention + 1, retention, retention, retention - 2, retention - 3],
-        "active": [retention + 2, retention + 2, retention + 1, retention, retention, retention, retention]
+        'days': [(week_start + timedelta(days=index)).strftime('%a') for index in range(7)],
+        'studyMinutes': [
+            round(activities.get(week_start + timedelta(days=index), 0) / 60)
+            for index in range(7)
+        ],
+        'dailyTargetMinutes': target_minutes,
     }), 200
 
 
-@ai_twin_bp.route('/student/courses/active', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/courses/active', methods=['GET'])
 @jwt_required()
 def get_active_mastery():
     user_id = get_jwt_identity()
-    
-    try:
-        latest_active = CourseEnrollment.query.filter_by(user_id=user_id).order_by(
-            desc(getattr(CourseEnrollment, 'updated_at', CourseEnrollment.id))
-        ).first()
-    except Exception:
-        latest_active = None
-    
-    if not latest_active:
-        return jsonify({
-            "courseName": "No Enrolled Core Tracks Found",
-            "knowledgeDepth": "Beginner",
-            "velocityVector": "+0% progress / week",
-            "predictedDaysToMastery": "---",
-            "completionPercentage": 0
-        }), 200
-        
-    try:
-        course = Course.query.get(latest_active.course_id)
-        progress = getattr(latest_active, 'progress_percentage', 35)
-    except Exception:
-        course = None
-        progress = 0
-    
-    depth = "Beginner"
-    if progress >= 85: depth = "Master"
-    elif progress >= 65: depth = "Advanced"
-    elif progress >= 35: depth = "Skilled"
-    elif progress >= 15: depth = "Learner"
+    latest_enrollment = CourseEnrollment.query.filter_by(user_id=user_id).order_by(
+        CourseEnrollment.enrolled_at.desc(),
+    ).first()
+    course = Course.query.get(latest_enrollment.course_id) if latest_enrollment else None
 
+    if not course:
+        return jsonify({
+            'courseName': None,
+            'hasCourse': False,
+            'completionPercentage': 0,
+            'completedLessons': 0,
+            'totalLessons': 0,
+            'lessonsThisWeek': 0,
+        }), 200
+
+    progress = _course_progress(user_id, course.id)
     return jsonify({
-        "courseName": course.title if course else "Core Track",
-        "knowledgeDepth": depth,
-        "velocityVector": "+14% progress / week",
-        "predictedDaysToMastery": 8,
-        "completionPercentage": progress
+        'courseName': course.title,
+        'hasCourse': True,
+        **progress,
     }), 200
 
 
-@ai_twin_bp.route('/student/system-logs', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/activity', methods=['GET'])
 @jwt_required()
 def get_aggregated_timeline():
     user_id = get_jwt_identity()
     logs = []
-
-    try:
-        battles = Battle.query.filter((Battle.user_id == user_id)).order_by(desc(Battle.created_at)).limit(3).all()
-        for battle in battles:
-            logs.append({
-                "id": f"battle-{battle.id}",
-                "icon": "⚔️",
-                "title": "Study Battle Arena Engagement",
-                "importance": "HIGH",
-                "timestamp": "Yesterday",
-                "description": "Participated in interactive session against peer nodes.",
-                "impactScore": "+7% Retention Surge"
-            })
-    except Exception as e:
-        print(f"⚠️ Timeline Generation Guard - Battles Error: {e}")
-
-    try:
-        uploads = Resource.query.filter_by(user_id=user_id).order_by(desc(Resource.created_at)).limit(3).all()
-        for file in uploads:
-            file_title = getattr(file, 'title', 'Document') or 'Document'
-            logs.append({
-                "id": f"file-{file.id}",
-                "icon": "📁",
-                "title": "Library Resource Ingestion",
-                "importance": "LOW",
-                "timestamp": "Just now",
-                "description": f"Successfully uploaded context reference manifest: \"{file_title}\".",
-                "impactScore": "Context Reference Bound"
-            })
-    except Exception as e:
-        print(f"⚠️ Timeline Generation Guard - Resources Error: {e}")
-
-    try:
-        conv_count = AIConversation.query.filter_by(user_id=user_id).count()
-        if conv_count > 0:
-            logs.append({
-                "id": "conv-stable",
-                "icon": "📝",
-                "title": "Twin Pipeline Re-alignment Sync",
-                "importance": "MEDIUM",
-                "timestamp": "Active",
-                "description": f"Totaled {conv_count} architectural cognitive dialog segments cleanly.",
-                "impactScore": "Metrics Recalibrated"
-            })
-    except Exception as e:
-        print(f"⚠️ Timeline Generation Guard - Conversions Error: {e}")
-
-    if not logs:
+    for activity in DailyStudyActivity.query.filter(
+        DailyStudyActivity.user_id == user_id,
+        DailyStudyActivity.seconds_studied > 0,
+    ).order_by(DailyStudyActivity.study_date.desc()).limit(7).all():
         logs.append({
-            "id": "init-stable",
-            "icon": "🧠",
-            "title": "System Synchronization Base",
-            "importance": "LOW",
-            "timestamp": "System",
-            "description": "Cognitive workspace sync pipeline has initialized cleanly.",
-            "impactScore": "Neutral"
+            'id': f'study-{activity.study_date.isoformat()}',
+            'icon': '📚',
+            'category': 'Study time',
+            'timestamp': datetime.combine(activity.study_date, datetime.min.time()).isoformat(),
+            'description': f'{activity.seconds_studied // 60} minutes of portal activity were recorded.',
         })
 
+    for attempt in StudentQuizAttempt.query.filter_by(user_id=user_id).order_by(
+        StudentQuizAttempt.completed_at.desc(),
+    ).limit(7).all():
+        quiz = Quiz.query.get(attempt.quiz_id)
+        title = quiz.title if quiz else 'Quiz'
+        logs.append({
+            'id': f'quiz-{attempt.id}',
+            'icon': '✓',
+            'category': 'Quiz',
+            'timestamp': attempt.completed_at.isoformat(),
+            'description': (
+                f'{title}: {attempt.score_percent:g}% '
+                f'({attempt.correct_answers}/{attempt.question_count} correct).'
+            ),
+        })
+
+    recent_completions = Progress.query.filter_by(
+        user_id=user_id,
+        completed=True,
+    ).order_by(desc(Progress.completed_at), desc(Progress.updated_at)).limit(7).all()
+    for progress in recent_completions:
+        lesson = Lesson.query.get(progress.lesson_id)
+        completed_at = progress.completed_at or progress.updated_at
+        if lesson and completed_at:
+            logs.append({
+                'id': f'lesson-{progress.id}',
+                'icon': '✓',
+                'category': 'Lesson',
+                'timestamp': completed_at.isoformat(),
+                'description': f'Completed lesson: {lesson.title}.',
+            })
+
+    for result in StudentBattleResult.query.filter_by(user_id=user_id).order_by(
+        StudentBattleResult.completed_at.desc(),
+    ).limit(5).all():
+        logs.append({
+            'id': f'battle-{result.id}',
+            'icon': '⚔️',
+            'category': 'Study battle',
+            'timestamp': result.completed_at.isoformat(),
+            'description': (
+                f'{result.battle_name}: {result.correct_answers}/{result.questions_answered} '
+                f'correct answers ({result.outcome}).'
+            ),
+        })
+
+    logs.sort(key=lambda entry: entry['timestamp'], reverse=True)
     return jsonify(logs), 200
 
 
-@ai_twin_bp.route('/student/achievements', methods=['GET'])
+@ai_twin_bp.route('/ai-twin/achievements', methods=['GET'])
 @jwt_required()
 def get_achievement_vault():
     user_id = get_jwt_identity()
-    
-    try:
-        completed_lessons = Progress.query.filter_by(user_id=user_id, completed=True).count()
-    except Exception:
-        completed_lessons = 0
 
-    try:
-        conv_count = AIConversation.query.filter_by(user_id=user_id).count()
-    except Exception:
-        conv_count = 0
-
-    try:
-        uploads_count = Resource.query.filter_by(uploaded_by=user_id).count()
-    except Exception:
-        uploads_count = 0
+    completed_lessons = Progress.query.filter_by(user_id=user_id, completed=True).count()
+    total_study_seconds = sum(
+        activity.seconds_studied
+        for activity in DailyStudyActivity.query.filter_by(user_id=user_id).all()
+    )
+    study_dates = [
+        activity.study_date
+        for activity in DailyStudyActivity.query.filter(
+            DailyStudyActivity.user_id == user_id,
+            DailyStudyActivity.seconds_studied > 0,
+        ).all()
+    ]
+    quiz_count = StudentQuizAttempt.query.filter_by(user_id=user_id).count()
+    battle_count = StudentBattleResult.query.filter_by(user_id=user_id).count()
+    course_completed = any(
+        (progress := _course_progress(user_id, enrollment.course_id))['totalLessons'] > 0
+        and progress['completedLessons'] == progress['totalLessons']
+        for enrollment in CourseEnrollment.query.filter_by(user_id=user_id).all()
+    )
 
     verified_trophies = [
-        {"id": "tr-1", "icon": "🏆", "name": "First Course Completed", "description": "Successfully crossed the finish line on an initialization program track.", "achieved": completed_lessons > 0},
-        {"id": "tr-2", "icon": "⚡", "name": "Focus Master", "description": "Logged high-density focus performance benchmarks.", "achieved": completed_lessons >= 5},
-        {"id": "tr-3", "icon": "🛡️", "name": "Retention Champion", "description": "Maintained an aggregate active memory balance score above 80%.", "achieved": completed_lessons >= 2},
-        {"id": "tr-4", "icon": "👥", "name": "Collaboration Expert", "description": "Engaged inside live multiplayer study battle arenas successfully.", "achieved": conv_count >= 1},
-        {"id": "tr-5", "icon": "☤", "name": "Knowledge Architect", "description": "Ingested complex documentation resources into the library data system.", "achieved": uploads_count > 0}
+        {'id': 'first-lesson', 'icon': '📘', 'name': 'First lesson', 'description': 'Complete your first course lesson.', 'achieved': completed_lessons >= 1},
+        {'id': 'first-hour', 'icon': '⏱️', 'name': 'First active hour', 'description': 'Record one hour while the student portal is visible.', 'achieved': total_study_seconds >= 3600},
+        {'id': 'first-quiz', 'icon': '✓', 'name': 'First quiz', 'description': 'Submit a quiz attempt.', 'achieved': quiz_count >= 1},
+        {'id': 'week-streak', 'icon': '🔥', 'name': 'Seven-day streak', 'description': 'Study on seven consecutive days.', 'achieved': _study_streak(study_dates) >= 7},
+        {'id': 'course-complete', 'icon': '🏆', 'name': 'Course completed', 'description': 'Complete all lessons in an enrolled course.', 'achieved': course_completed},
+        {'id': 'first-battle', 'icon': '⚔️', 'name': 'First study battle', 'description': 'Complete a recorded study battle.', 'achieved': battle_count >= 1},
     ]
     return jsonify(verified_trophies), 200

@@ -1,0 +1,118 @@
+.notificationButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  border: none;
+  border-radius: 50px;
+  background: transparent;
+  cursor: pointer;
+  transition: 300ms;
+}
+
+.notificationButton:hover {
+  background: rgba(170, 170, 170, 0.062);
+}
+
+.notificationButton:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+
+.bellContainer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bell {
+  position: relative;
+  top: -3px;
+  display: block;
+  width: 15px;
+  height: 17px;
+  border: 2.17px solid #fff;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+}
+
+.bell::before,
+.bell::after {
+  position: absolute;
+  left: 50%;
+  display: block;
+  height: 2.17px;
+  background: #fff;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.bell::before {
+  top: 100%;
+  width: 20px;
+}
+
+.bell::after {
+  top: calc(100% + 4px);
+  width: 7px;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  min-width: 12px;
+  height: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border-radius: 50px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.notificationButton:hover .bellContainer {
+  animation: notificationBell-shake 650ms ease-out 0s 1 normal both;
+}
+
+@keyframes notificationBell-shake {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  20% {
+    transform: rotate(15deg);
+  }
+
+  40% {
+    transform: rotate(-15deg);
+    scale: 1.1;
+  }
+
+  60% {
+    transform: rotate(10deg);
+    scale: 1.1;
+  }
+
+  80% {
+    transform: rotate(-10deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notificationButton {
+    transition: none;
+  }
+
+  .notificationButton:hover .bellContainer {
+    animation: none;
+  }
+}

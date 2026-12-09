@@ -521,6 +521,7 @@
 
 'use client';
 import { useState, useEffect } from 'react';
+import { X } from 'lucide-react';
 import FlashCard from '@/components/revision/FlashCard';
 import QuizCard from '@/components/revision/QuizCard';
 import RevisionTimeline from '@/components/revision/RevisionTimeline';
@@ -547,9 +548,14 @@ export default function RevisionPage() {
   const [insights, setInsights] = useState([]);
 
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [notification, setNotification] = useState('');
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  const [quizAnswers, setQuizAnswers] = useState({});
+  const [quizResult, setQuizResult] = useState(null);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const [quizSubmitError, setQuizSubmitError] = useState('');
 
   const loadRevisionData = async () => {
     try {
@@ -605,33 +611,36 @@ export default function RevisionPage() {
   };
 
   useEffect(() => {
+    let active = true;
     const token = typeof window !== 'undefined' ? localStorage.getItem('mb_token') : null;
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    loadRevisionData();
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      loadRevisionData();
+    });
+    return () => { active = false; };
   }, []);
 
   const handleGenerateAIQuiz = async () => {
     try {
       setGenerating(true);
-      showNotification('🧠 AI Twin scanning Smart Library materials...');
+      showNotification('Generating a revision quiz from your lesson...');
       
       const response = await api.post('/revision/generate-quiz', {});
+      if (response.error) {
+        throw new Error(response.message || 'Could not generate a revision quiz. Please try again.');
+      }
       
-      showNotification(`🎉 AI generated ${response.data?.questions_count || 'multiple'} fresh assessment questions!`);
+      const questionCount = response.data?.questions_count;
+      const questionStyle = response.data?.question_style?.replaceAll('-', ' ') || 'revision';
+      showNotification(`Created ${questionCount || 'your'} ${questionStyle} questions from your lesson.`);
       await loadRevisionData();
     } catch (error) {
       console.error('AI quiz generation cycle faulted:', error);
-      
-      // Check for specific backend error
-      const errorMessage = error?.response?.data?.error || '';
-      if (errorMessage.includes('No lessons exist')) {
-        showNotification('✕ No lessons found. Please complete some lessons in the Smart Library first.');
-      } else {
-        showNotification('✕ Generation failed. Ensure materials exist in your Smart Library.');
-      }
+      showNotification(error.message || 'Could not generate a revision quiz. Please try again.');
     } finally {
       setGenerating(false);
     }
@@ -642,7 +651,7 @@ export default function RevisionPage() {
       showNotification(`Initializing execution cluster for: ${item.title}...`);
       if (item.type === 'quiz' || item.quiz_id) {
         const result = await startQuiz(item.quiz_id || quizzes[0]?.id);
-        showNotification(`Assessment environment linked: ${result?.title || 'Active Track'}`);
+        openQuizAttempt(result);
       } else {
         const result = await startDeepDive(item.title || 'Core Track Adaptive Assessment Run');
         showNotification('🎯 Core Track session initialized successfully!');
@@ -685,9 +694,52 @@ export default function RevisionPage() {
   const handleStartQuiz = async (quizId) => {
     try {
       const result = await startQuiz(quizId);
-      showNotification(`Quiz started: ${result?.title || 'Interactive Session'}`);
+      openQuizAttempt(result);
     } catch (error) {
       console.error('Failed to initialize quiz instance:', error);
+      showNotification('Could not start this quiz. Please try again.');
+    }
+  };
+
+  const openQuizAttempt = (quiz) => {
+    if (!Array.isArray(quiz?.questions) || quiz.questions.length === 0) {
+      showNotification('This quiz has no questions available.');
+      return;
+    }
+    setActiveQuiz({ ...quiz, clientAttemptId: window.crypto.randomUUID() });
+    setQuizAnswers({});
+    setQuizResult(null);
+    setQuizSubmitError('');
+  };
+
+  const handleSubmitQuiz = async () => {
+    if (!activeQuiz || quizSubmitting || quizResult) return;
+    const allAnswered = activeQuiz.questions.every(question => {
+      const answer = quizAnswers[question.id];
+      return answer !== undefined && String(answer).trim() !== '';
+    });
+    if (!allAnswered) {
+      setQuizSubmitError('Answer each question before submitting.');
+      return;
+    }
+
+    setQuizSubmitting(true);
+    setQuizSubmitError('');
+    try {
+      const response = await api.post(`/revision/quizzes/${activeQuiz.quiz_id}/submit`, {
+        client_attempt_id: activeQuiz.clientAttemptId,
+        answers: activeQuiz.questions.map(question => ({
+          question_id: question.id,
+          answer: quizAnswers[question.id],
+        })),
+      });
+      if (response.error) throw new Error(response.message || 'Could not save quiz results.');
+      setQuizResult(response.data);
+      window.dispatchEvent(new Event('mindbridge:activity-updated'));
+    } catch (error) {
+      setQuizSubmitError(error.message || 'Could not save quiz results. Please try again.');
+    } finally {
+      setQuizSubmitting(false);
     }
   };
 
@@ -803,7 +855,7 @@ export default function RevisionPage() {
                   <span className="node-icon spark-glow">✦</span>
                   <h5>MindBridge AI Twin Insight</h5>
                 </div>
-                <p className="insight-text">"Your concept execution vectors show performance slipping in distributed architectures. Let's shore up those gaps."</p>
+                <p className="insight-text">&quot;Your concept execution vectors show performance slipping in distributed architectures. Let&apos;s shore up those gaps.&quot;</p>
                 <button 
                   className="path-action-btn" 
                   onClick={() => {
@@ -820,7 +872,7 @@ export default function RevisionPage() {
                 <span className="node-icon tint-green">📈</span>
                 <h5>Optimal Path Matrix</h5>
               </div>
-              <p className="path-text">"Suggested: 20-minute focus session on newly processed vector sources followed by an active self-evaluation test session."</p>
+              <p className="path-text">&quot;Suggested: 20-minute focus session on newly processed vector sources followed by an active self-evaluation test session.&quot;</p>
               <button 
                 className="path-action-btn variant-filled" 
                 onClick={async () => {
@@ -841,6 +893,71 @@ export default function RevisionPage() {
           <RevisionTimeline timeline={timeline} onActionClick={handleTimelineAction} />
         </div>
       </div>
+
+      {activeQuiz && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quiz-attempt-title"
+          style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(0,0,0,0.78)' }}
+        >
+          <section style={{ width: 'min(720px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 24, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 16, background: '#111116', color: '#f7f6fb', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }}>
+            <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
+              <div>
+                <h2 id="quiz-attempt-title" style={{ margin: 0, fontSize: 20, fontWeight: 650 }}>{activeQuiz.title || 'Quiz'}</h2>
+                <p style={{ margin: '6px 0 0', color: '#85818e', fontSize: 12 }}>{activeQuiz.questions.length} questions</p>
+              </div>
+              <button type="button" onClick={() => setActiveQuiz(null)} aria-label="Close quiz" style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 9, background: 'transparent', color: '#c4c0ca', cursor: 'pointer' }}>
+                <X size={16} />
+              </button>
+            </header>
+
+            {quizResult ? (
+              <div role="status" style={{ padding: 20, border: '1px solid rgba(52,211,153,0.2)', borderRadius: 12, background: 'rgba(52,211,153,0.06)', textAlign: 'center' }}>
+                <strong style={{ display: 'block', color: '#6ee7b7', fontSize: 28 }}>{quizResult.score_percent}%</strong>
+                <span style={{ display: 'block', marginTop: 6, color: '#ddd9e4', fontSize: 13 }}>
+                  {quizResult.correct_answers} of {quizResult.question_count} correct
+                </span>
+                <p style={{ margin: '12px 0 0', color: '#85818e', fontSize: 11 }}>Your result has been saved to Activity &amp; Metrics.</p>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 16 }}>
+                {activeQuiz.questions.map((question, questionIndex) => (
+                  <fieldset key={question.id} style={{ margin: 0, padding: 16, border: '1px solid rgba(255,255,255,0.09)', borderRadius: 12 }}>
+                    <legend style={{ padding: '0 6px', color: '#e7e5eb', fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
+                      {questionIndex + 1}. {question.question}
+                    </legend>
+                    {Array.isArray(question.options) && question.options.length > 0 ? (
+                      <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                        {question.options.map((option, optionIndex) => (
+                          <label key={`${question.id}-${optionIndex}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 9, padding: '10px 12px', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 9, color: '#c5c1cb', background: quizAnswers[question.id] === optionIndex ? 'rgba(167,139,250,0.08)' : 'rgba(255,255,255,0.02)', fontSize: 12, lineHeight: 1.5, cursor: 'pointer' }}>
+                            <input type="radio" name={`quiz-${question.id}`} checked={quizAnswers[question.id] === optionIndex} onChange={() => setQuizAnswers(current => ({ ...current, [question.id]: optionIndex }))} style={{ marginTop: 2, accentColor: '#a78bfa' }} />
+                            {option}
+                          </label>
+                        ))}
+                      </div>
+                    ) : (
+                      <input value={quizAnswers[question.id] ?? ''} onChange={event => setQuizAnswers(current => ({ ...current, [question.id]: event.target.value }))} placeholder="Enter your answer" aria-label={`Answer to question ${questionIndex + 1}`} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '10px 12px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, background: '#19191d', color: '#fff', fontSize: 12 }} />
+                    )}
+                  </fieldset>
+                ))}
+              </div>
+            )}
+
+            {quizSubmitError && <p role="alert" style={{ margin: '14px 0 0', color: '#f87171', fontSize: 12 }}>{quizSubmitError}</p>}
+            <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+              <button type="button" onClick={() => setActiveQuiz(null)} style={{ padding: '9px 14px', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 8, background: 'transparent', color: '#d4d0da', cursor: 'pointer' }}>
+                {quizResult ? 'Done' : 'Cancel'}
+              </button>
+              {!quizResult && (
+                <button type="button" onClick={handleSubmitQuiz} disabled={quizSubmitting} style={{ padding: '9px 16px', border: 0, borderRadius: 8, background: '#f4f2f7', color: '#111', fontSize: 12, fontWeight: 650, cursor: quizSubmitting ? 'wait' : 'pointer', opacity: quizSubmitting ? 0.65 : 1 }}>
+                  {quizSubmitting ? 'Saving...' : 'Submit answers'}
+                </button>
+              )}
+            </footer>
+          </section>
+        </div>
+      )}
 
       {notification && <div className="toast-alert-notification">{notification}</div>}
 

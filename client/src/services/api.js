@@ -242,40 +242,102 @@ const defaults = {
   },
 }
 
+let refreshPromise = null
+
+function expireStoredSession() {
+  if (typeof window === 'undefined') return
+  localStorage.removeItem('mb_token')
+  localStorage.removeItem('authToken')
+  localStorage.removeItem('mb_refresh_token')
+  localStorage.removeItem('current_user')
+  window.dispatchEvent(new Event('mindbridge:auth-expired'))
+}
+
+async function refreshAccessToken() {
+  if (refreshPromise) return refreshPromise
+
+  if (typeof window === 'undefined') return { expired: true }
+  const refreshToken = localStorage.getItem('mb_refresh_token')
+  if (!refreshToken) return { expired: true }
+
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${refreshToken}` },
+      })
+      const data = await response.json().catch(() => null)
+
+      if (!response.ok || !data?.access_token) {
+        return { expired: true }
+      }
+
+      localStorage.setItem('mb_token', data.access_token)
+      defaults.headers.common.Authorization = `Bearer ${data.access_token}`
+      return { token: data.access_token }
+    } catch (error) {
+      console.error('Access token refresh failed:', error)
+      return { networkError: true }
+    } finally {
+      refreshPromise = null
+    }
+  })()
+
+  return refreshPromise
+}
+
 async function request(method, path, body = null, config = {}) {
   const url = `${API_URL}${path}`
   
   let token = null
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('mb_token')
+    token = localStorage.getItem('mb_token') || localStorage.getItem('authToken')
   }
 
-  const headers = {
-    ...defaults.headers.common,
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    ...(config.headers || {}),
-  }
-
-  const requestOptions = {
-    method,
-    headers,
-    ...config,
-  }
-
-  if (body !== null && !(body instanceof FormData)) {
-    requestOptions.headers = {
-      'Content-Type': 'application/json',
-      ...requestOptions.headers,
+  const createRequestOptions = (accessToken) => {
+    const headers = {
+      ...defaults.headers.common,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(config.headers || {}),
     }
-    requestOptions.body = JSON.stringify(body)
-  } else if (body instanceof FormData) {
-    requestOptions.body = body
+
+    const requestOptions = { method, headers, ...config }
+    if (body !== null && !(body instanceof FormData)) {
+      requestOptions.headers = { 'Content-Type': 'application/json', ...requestOptions.headers }
+      requestOptions.body = JSON.stringify(body)
+    } else if (body instanceof FormData) {
+      requestOptions.body = body
+    }
+    return requestOptions
   }
 
   try {
-    const response = await fetch(url, requestOptions)
-    const text = await response.text()
-    const data = text ? JSON.parse(text) : null
+    let response = await fetch(url, createRequestOptions(token))
+    let text = await response.text()
+    let data = text ? JSON.parse(text) : null
+
+    if (
+      response.status === 401
+      && data?.msg === 'Token has expired'
+      && path !== '/auth/refresh'
+    ) {
+      const refreshResult = await refreshAccessToken()
+      if (refreshResult.token) {
+        token = refreshResult.token
+        response = await fetch(url, createRequestOptions(token))
+        text = await response.text()
+        data = text ? JSON.parse(text) : null
+      } else if (refreshResult.networkError) {
+        return {
+          data: null,
+          status: 503,
+          error: true,
+          message: 'Could not refresh your session because the server is unreachable.',
+        }
+      } else {
+        expireStoredSession()
+      }
+    }
 
     // MODIFIED: We no longer throw immediately on 400/404/500
     // Instead, we return an object with an 'error' flag so the UI can handle it gracefully.
@@ -284,7 +346,7 @@ async function request(method, path, body = null, config = {}) {
         data: data,
         status: response.status,
         error: true,
-        message: data?.error || data?.message || 'API request failed'
+        message: data?.error || data?.message || data?.msg || 'API request failed'
       }
     }
 

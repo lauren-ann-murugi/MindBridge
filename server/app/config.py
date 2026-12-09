@@ -11,9 +11,16 @@ class Config:
     TESTING = False
     
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    JWT_ACCESS_TOKEN_EXPIRES = timedelta(days=30)
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=1)
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
     CORS_ALLOWED_ORIGINS = ['http://localhost:3000', 'http://localhost:5000']
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
+    SMTP_HOST = os.environ.get('SMTP_HOST')
+    SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
+    SMTP_USERNAME = os.environ.get('SMTP_USERNAME')
+    SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD')
+    SMTP_FROM_EMAIL = os.environ.get('SMTP_FROM_EMAIL')
+    SMTP_USE_SSL = os.environ.get('SMTP_USE_SSL', 'false').lower() in {'1', 'true', 'yes'}
 
     @property
     def SQLALCHEMY_DATABASE_URI(self):

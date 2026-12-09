@@ -1,303 +1,5 @@
-// 'use client';
-// import { useState, useEffect } from 'react';
-
-// export default function QuestionCard({
-//   question,
-//   questionNumber,
-//   totalQuestions,
-//   options = [],
-//   onAnswer,
-//   competitorSelections = {},
-//   timeLeft = 15,
-//   maxTime = 15,
-// }) {
-//   const [selected, setSelected] = useState(null);
-//   const [answered, setAnswered] = useState(false);
-
-//   useEffect(() => {
-//     setSelected(null);
-//     setAnswered(false);
-//   }, [question]);
-
-//   const handleSelect = (optionKey) => {
-//     if (answered) return;
-//     setSelected(optionKey);
-//     setAnswered(true);
-//     onAnswer?.(optionKey);
-//   };
-
-//   const timerPct = (timeLeft / maxTime) * 100;
-//   const timerColor = timerPct > 50 ? '#fff' : timerPct > 25 ? '#f0a500' : '#e05252';
-
-//   return (
-//     <div className="qcard">
-//       <div className="qcard__header">
-//         <span className="qcard__counter">QUESTION {questionNumber} OF {totalQuestions}</span>
-//       </div>
-
-//       <div className="qcard__question">
-//         {question}
-//       </div>
-
-//       <div className="qcard__options">
-//         {options.map((opt) => {
-//           const competitors = Object.entries(competitorSelections)
-//             .filter(([, v]) => v === opt.key)
-//             .map(([name]) => name);
-
-//           const isSelected = selected === opt.key;
-
-//           return (
-//             <button
-//               key={opt.key}
-//               className={`qcard__option ${isSelected ? 'selected' : ''} ${answered && !isSelected ? 'dimmed' : ''}`}
-//               onClick={() => handleSelect(opt.key)}
-//               disabled={answered}
-//             >
-//               <span className="qcard__option-label">Option {opt.key}</span>
-//               <span className="qcard__option-text">{opt.text}</span>
-//               {competitors.length > 0 && (
-//                 <span className="qcard__option-hint">
-//                   {competitors.join(', ')} Selecting...
-//                 </span>
-//               )}
-//             </button>
-//           );
-//         })}
-//       </div>
-
-//       <div className="qcard__timer-bar">
-//         <div
-//           className="qcard__timer-fill"
-//           style={{ width: `${timerPct}%`, background: timerColor }}
-//         />
-//         <span className="qcard__timer-label">{timeLeft}s</span>
-//       </div>
-
-//       <style jsx>{`
-//         .qcard {
-//           background: #1e1e1e;
-//           border-radius: 6px;
-//           padding: 36px 32px 0;
-//           display: flex;
-//           flex-direction: column;
-//           gap: 0;
-//         }
-//         .qcard__header {
-//           margin-bottom: 16px;
-//         }
-//         .qcard__counter {
-//           font-size: 10px;
-//           font-weight: 700;
-//           letter-spacing: 0.14em;
-//           text-transform: uppercase;
-//           color: #666;
-//         }
-//         .qcard__question {
-//           font-family: 'Georgia', serif;
-//           font-size: 30px;
-//           font-weight: 400;
-//           color: #fff;
-//           line-height: 1.25;
-//           margin-bottom: 36px;
-//           text-align: center;
-//           padding: 0 8px;
-//         }
-//         .qcard__options {
-//           display: grid;
-//           grid-template-columns: 1fr 1fr;
-//           gap: 10px;
-//           margin-bottom: 32px;
-//         }
-//         .qcard__option {
-//           position: relative;
-//           background: #2a2a2a;
-//           border: 1px solid #333;
-//           border-radius: 4px;
-//           padding: 18px 16px;
-//           text-align: left;
-//           cursor: pointer;
-//           transition: border-color 0.15s, background 0.15s;
-//           display: flex;
-//           flex-direction: column;
-//           gap: 4px;
-//         }
-//         .qcard__option:hover:not(:disabled) {
-//           border-color: #555;
-//           background: #333;
-//         }
-//         .qcard__option.selected {
-//           background: #fff;
-//           border-color: #fff;
-//         }
-//         .qcard__option.selected .qcard__option-label,
-//         .qcard__option.selected .qcard__option-text {
-//           color: #000;
-//         }
-//         .qcard__option.dimmed {
-//           opacity: 0.4;
-//         }
-//         .qcard__option-label {
-//           font-size: 9px;
-//           font-weight: 700;
-//           letter-spacing: 0.1em;
-//           text-transform: uppercase;
-//           color: #666;
-//         }
-//         .qcard__option-text {
-//           font-size: 15px;
-//           font-weight: 600;
-//           color: #fff;
-//         }
-//         .qcard__option-hint {
-//           font-size: 9px;
-//           color: #888;
-//           letter-spacing: 0.04em;
-//           margin-top: 4px;
-//         }
-//         .qcard__timer-bar {
-//           position: relative;
-//           height: 4px;
-//           background: #2a2a2a;
-//           display: flex;
-//           align-items: center;
-//         }
-//         .qcard__timer-fill {
-//           height: 100%;
-//           border-radius: 2px;
-//           transition: width 1s linear, background 0.3s;
-//         }
-//         .qcard__timer-label {
-//           position: absolute;
-//           right: 0;
-//           top: -18px;
-//           font-size: 11px;
-//           color: #777;
-//           font-weight: 600;
-//         }
-//       `}</style>
-//     </div>
-//   );
-// }
-
-
-
-
-
-
-
-
-
-// 'use client';
-// import { useState, useEffect } from 'react';
-
-// export default function QuestionCard({
-//   question,
-//   questionNumber,
-//   totalQuestions,
-//   options = {}, // Default changed to object to be safe
-//   onAnswer,
-//   competitorSelections = {},
-//   timeLeft = 15,
-//   maxTime = 15,
-// }) {
-//   const [selected, setSelected] = useState(null);
-//   const [answered, setAnswered] = useState(false);
-
-//   // Normalize options: ensure it is always an array of {key, text} objects
-//   // This handles both [ {key: 'A', text: '...'} ] and { A: '...' } formats
-//   const normalizedOptions = Array.isArray(options) 
-//     ? options 
-//     : Object.entries(options).map(([key, text]) => ({ key, text }));
-
-//   useEffect(() => {
-//     setSelected(null);
-//     setAnswered(false);
-//   }, [question]);
-
-//   const handleSelect = (optionKey) => {
-//     if (answered) return;
-//     setSelected(optionKey);
-//     setAnswered(true);
-//     onAnswer?.(optionKey);
-//   };
-
-//   const timerPct = (timeLeft / maxTime) * 100;
-//   const timerColor = timerPct > 50 ? '#fff' : timerPct > 25 ? '#f0a500' : '#e05252';
-
-//   return (
-//     <div className="qcard">
-//       <div className="qcard__header">
-//         <span className="qcard__counter">QUESTION {questionNumber} OF {totalQuestions}</span>
-//       </div>
-
-//       <div className="qcard__question">
-//         {question}
-//       </div>
-
-//       <div className="qcard__options">
-//         {normalizedOptions.map((opt) => {
-//           const competitors = Object.entries(competitorSelections)
-//             .filter(([, v]) => v === opt.key)
-//             .map(([name]) => name);
-
-//           const isSelected = selected === opt.key;
-
-//           return (
-//             <button
-//               key={opt.key}
-//               className={`qcard__option ${isSelected ? 'selected' : ''} ${answered && !isSelected ? 'dimmed' : ''}`}
-//               onClick={() => handleSelect(opt.key)}
-//               disabled={answered}
-//             >
-//               <span className="qcard__option-label">Option {opt.key}</span>
-//               <span className="qcard__option-text">{opt.text}</span>
-//               {competitors.length > 0 && (
-//                 <span className="qcard__option-hint">
-//                   {competitors.join(', ')} Selecting...
-//                 </span>
-//               )}
-//             </button>
-//           );
-//         })}
-//       </div>
-
-//       <div className="qcard__timer-bar">
-//         <div
-//           className="qcard__timer-fill"
-//           style={{ width: `${timerPct}%`, background: timerColor }}
-//         />
-//         <span className="qcard__timer-label">{timeLeft}s</span>
-//       </div>
-
-//       <style jsx>{`
-//         .qcard { background: #1e1e1e; border-radius: 6px; padding: 36px 32px 0; display: flex; flex-direction: column; gap: 0; }
-//         .qcard__header { margin-bottom: 16px; }
-//         .qcard__counter { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #666; }
-//         .qcard__question { font-family: 'Georgia', serif; font-size: 30px; font-weight: 400; color: #fff; line-height: 1.25; margin-bottom: 36px; text-align: center; padding: 0 8px; }
-//         .qcard__options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 32px; }
-//         .qcard__option { position: relative; background: #2a2a2a; border: 1px solid #333; border-radius: 4px; padding: 18px 16px; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; display: flex; flex-direction: column; gap: 4px; }
-//         .qcard__option:hover:not(:disabled) { border-color: #555; background: #333; }
-//         .qcard__option.selected { background: #fff; border-color: #fff; }
-//         .qcard__option.selected .qcard__option-label, .qcard__option.selected .qcard__option-text { color: #000; }
-//         .qcard__option.dimmed { opacity: 0.4; }
-//         .qcard__option-label { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #666; }
-//         .qcard__option-text { font-size: 15px; font-weight: 600; color: #fff; }
-//         .qcard__option-hint { font-size: 9px; color: #888; letter-spacing: 0.04em; margin-top: 4px; }
-//         .qcard__timer-bar { position: relative; height: 4px; background: #2a2a2a; display: flex; align-items: center; }
-//         .qcard__timer-fill { height: 100%; border-radius: 2px; transition: width 1s linear, background 0.3s; }
-//         .qcard__timer-label { position: absolute; right: 0; top: -18px; font-size: 11px; color: #777; font-weight: 600; }
-//       `}</style>
-//     </div>
-//   );
-// }
-
-
-
-
-
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 
 export default function QuestionCard({
   question,
@@ -317,11 +19,6 @@ export default function QuestionCard({
     ? options 
     : Object.entries(options).map(([key, text]) => ({ key, text }));
 
-  useEffect(() => {
-    setSelected(null);
-    setAnswered(false);
-  }, [question]);
-
   const handleSelect = (optionKey) => {
     if (answered) return;
     setSelected(optionKey);
@@ -332,16 +29,62 @@ export default function QuestionCard({
   const timerPct = (timeLeft / maxTime) * 100;
 
   return (
-    <div className="qcard">
-      <div className="qcard__meta">
-        QUESTION {String(questionNumber).padStart(2, '0')} OF {String(totalQuestions).padStart(2, '0')}
+    <div className="qcard" style={{
+      width: '100%',
+      maxWidth: 570,
+      minHeight: 640,
+      boxSizing: 'border-box',
+      overflow: 'hidden',
+      padding: '34px 36px 30px',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      background: 'radial-gradient(ellipse at 50% 40%, #202020 0%, #181818 48%, #121212 100%)',
+      border: '1px solid #353535',
+      borderRadius: 20,
+      color: '#f5f5f5',
+    }}>
+      <div className="qcard__meta" style={{
+        display: 'block',
+        width: '100%',
+        margin: '0 0 18px',
+        textAlign: 'center',
+        fontFamily: 'Arial, sans-serif',
+        fontSize: 13,
+        fontWeight: 700,
+        letterSpacing: '2px',
+        lineHeight: 1.2,
+        color: '#e4e4e4',
+      }}>
+        QUESTION {questionNumber} OF {totalQuestions}
       </div>
 
-      <h2 className="qcard__question">
+      <h2 className="qcard__question" style={{
+        display: 'block',
+        width: '100%',
+        maxWidth: 490,
+        margin: '0 auto 30px',
+        textAlign: 'center',
+        fontFamily: 'Georgia, serif',
+        fontSize: 'clamp(32px, 5vw, 45px)',
+        fontWeight: 400,
+        lineHeight: 1.17,
+        letterSpacing: '-1.2px',
+        color: '#f5f5f5',
+        whiteSpace: 'pre-line',
+      }}>
         {question}
       </h2>
 
-      <div className="qcard__options">
+      <div className="qcard__options" style={{
+        display: 'grid',
+        // gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: 12,
+        width: '100%',
+        maxWidth: 445,
+        margin: '0 auto',
+      }}>
         {normalizedOptions.map((opt) => {
           const isSelected = selected === opt.key;
           
@@ -349,11 +92,43 @@ export default function QuestionCard({
             <button
               key={opt.key}
               className={`qcard__option ${isSelected ? 'selected' : ''}`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                width: '100%',
+                minWidth: 0,
+                minHeight: 88,
+                boxSizing: 'border-box',
+                padding: '18px 22px',
+                textAlign: 'left',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+                background: isSelected ? '#f4f4f4' : '#151515',
+                color: isSelected ? '#111' : '#fff',
+                border: `1px solid ${isSelected ? '#fff' : '#3c3c3c'}`,
+                borderRadius: 11,
+                cursor: answered ? 'default' : 'pointer',
+              }}
               onClick={() => handleSelect(opt.key)}
               disabled={answered}
             >
-              <span className="qcard__option-label">Option {opt.key}</span>
-              <span className="qcard__option-text">{opt.text}</span>
+              <span className="qcard__option-label" style={{
+                display: 'block',
+                marginBottom: 8,
+                fontFamily: 'Arial, sans-serif',
+                fontSize: 13,
+                lineHeight: 1.2,
+                color: isSelected ? '#777' : '#a5a5a5',
+              }}>Option {opt.key}</span>
+              <span className="qcard__option-text" style={{
+                display: 'block',
+                fontFamily: 'Arial, sans-serif',
+                fontSize: 18,
+                fontWeight: 500,
+                lineHeight: 1.25,
+                color: isSelected ? '#111' : '#fff',
+              }}>{opt.text}</span>
             </button>
           );
         })}
@@ -366,50 +141,69 @@ export default function QuestionCard({
 
       <style jsx>{`
         .qcard {
-          background: #0d0d0d;
-          border: 1px solid #1a1a1a;
-          border-radius: 12px;
-          padding: 40px;
+          background: radial-gradient(ellipse at 50% 40%, #202020 0%, #181818 48%, #121212 100%);
+          border: 1px solid #353535;
+          border-radius: 20px;
+          padding: 34px 36px 30px;
+          min-height: 640px;
+          max-width: 570px;
+          box-sizing: border-box;
+          overflow: hidden;
           display: flex;
           flex-direction: column;
           align-items: center;
           width: 100%;
         }
         .qcard__meta {
-          font-size: 0.7rem;
+          font-size: 13px;
           font-weight: 700;
           letter-spacing: 0.2em;
-          color: #555;
-          margin-bottom: 2rem;
+          color: #e4e4e4;
+          margin-bottom: 18px;
         }
         .qcard__question {
-          font-family: serif; /* Matches Screenshot 2026-05-29 095111.jpg */
-          font-size: 2.2rem;
+          font-family: serif;
+          font-size: 45px;
           font-weight: 400;
-          color: #fff;
+          color: #f5f5f5;
           text-align: center;
-          line-height: 1.3;
-          margin-bottom: 3rem;
+          line-height: 1.17;
+          margin: 0 auto 30px;
+          max-width: 490px;
+          white-space: pre-line;
         }
         .qcard__options {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 16px;
+          gap: 12px;
           width: 100%;
+          max-width: 445px;
+          margin: 0 auto;
         }
         .qcard__option {
+          min-height: 88px;
           background: #151515;
-          border: 1px solid #222;
-          border-radius: 8px;
-          padding: 24px;
+          border: 1px solid #3c3c3c;
+          border-radius: 11px;
+          padding: 18px 22px;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
           text-align: left;
           cursor: pointer;
           transition: all 0.2s ease;
         }
-        .qcard__option:hover { border-color: #444; }
+        .qcard__option:hover:not(:disabled) { border-color: #5a5a5a; transform: translateY(-2px); }
         .qcard__option.selected {
           background: #fff;
           border-color: #fff;
+        }
+        .qcard__option.correct:not(.selected) {
+          border-color: #20e67a;
+        }
+        .qcard__option.incorrect {
+          border-color: #f04d43;
         }
         .qcard__option.selected .qcard__option-label,
         .qcard__option.selected .qcard__option-text {
@@ -417,23 +211,20 @@ export default function QuestionCard({
         }
         .qcard__option-label {
           display: block;
-          font-size: 0.6rem;
+          font-size: 13px;
           text-transform: uppercase;
           letter-spacing: 0.1em;
           color: #666;
           margin-bottom: 4px;
         }
         .qcard__option-text {
-          font-size: 1rem;
+          display: block;
+          font-size: 18px;
           font-weight: 600;
           color: #fff;
         }
         .qcard__timer-bar {
-          width: 100%;
-          height: 3px;
-          background: #1a1a1a;
-          margin-top: 3rem;
-          border-radius: 2px;
+          display: none;
         }
         .qcard__timer-fill {
           height: 100%;
