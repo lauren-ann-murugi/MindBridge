@@ -82,12 +82,7 @@
   animation: notificationBell-shake 650ms ease-out 0s 1 normal both;
 }
 
-@keyframes notificationBell-shake {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
+@keyframes notificationBell-animation {
   20% {
     transform: rotate(15deg);
   }
@@ -105,6 +100,11 @@
   80% {
     transform: rotate(-10deg);
   }
+
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,7 +112,523 @@
     transition: none;
   }
 
-  .notificationButton:hover .bellContainer {
+  .notificationButton:hover > .bellContainer {
     animation: none;
+  }
+}
+/*
+ * From Uiverse.io by 3bdel3ziz-T - https://uiverse.io/3bdel3ziz-T/dangerous-newt-76
+ * MIT License, Copyright (c) 3bdel3ziz-T (3bdel3zizT)
+ */
+
+/*
+ * From Uiverse.io by Itskrish01 - https://uiverse.io/Itskrish01/nasty-otter-93
+ * MIT License, Copyright (c) Itskrish01 (itsKrish01)
+ */
+
+.notificationRoot {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.notificationButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  border: none;
+  border-radius: 50px;
+  background: transparent;
+  cursor: pointer;
+  transition: 300ms;
+}
+
+.notificationButton:hover,
+.notificationButton[aria-expanded="true"] {
+  background: rgba(170, 170, 170, 0.062);
+}
+
+.notificationButton:focus-visible,
+.closeButton:focus-visible,
+.markAllButton:focus-visible,
+.filterButton:focus-visible,
+.readMoreButton:focus-visible,
+.deleteButton:focus-visible {
+  outline: 2px solid rgba(216, 180, 254, 0.9);
+  outline-offset: 2px;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  min-width: 12px;
+  height: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  border-radius: 50px;
+  background: red;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bellContainer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bell {
+  position: relative;
+  top: -3px;
+  display: block;
+  width: 15px;
+  height: 17px;
+  border: 2.17px solid #fff;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+}
+
+.bell::before,
+.bell::after {
+  position: absolute;
+  left: 50%;
+  display: block;
+  height: 2.17px;
+  background: #fff;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.bell::before {
+  top: 100%;
+  width: 20px;
+}
+
+.bell::after {
+  top: calc(100% + 4px);
+  width: 7px;
+}
+
+.notificationButton:hover > .bellContainer {
+  animation: notificationBell-animation 650ms ease-out 0s 1 normal both;
+}
+
+.notificationPanel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 999;
+  display: flex;
+  width: min(410px, calc(100vw - 24px));
+  max-height: min(680px, calc(100dvh - 82px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  background: rgba(17, 17, 20, 0.96);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62);
+  color: #f4f4f5;
+  backdrop-filter: blur(24px);
+  animation: notificationPanel-enter 180ms ease-out;
+}
+
+.panelHeader {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 17px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.panelHeading,
+.headerActions {
+  display: flex;
+  align-items: center;
+}
+
+.panelHeading {
+  min-width: 0;
+  gap: 11px;
+}
+
+.panelIcon,
+.emptyIcon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #ddd6fe;
+}
+
+.panelIcon {
+  width: 36px;
+  height: 36px;
+}
+
+.panelTitle {
+  margin: 0;
+  color: #fafafa;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.panelSummary {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 11px;
+}
+
+.headerActions {
+  gap: 7px;
+}
+
+.markAllButton,
+.closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.markAllButton {
+  gap: 6px;
+  padding: 7px 9px;
+  border-color: rgba(216, 180, 254, 0.18);
+  border-radius: 9px;
+  color: #e9d5ff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.markAllButton:hover {
+  border-color: rgba(216, 180, 254, 0.3);
+  background: rgba(216, 180, 254, 0.08);
+}
+
+.closeButton {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.closeButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.filterBar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 15px 8px;
+}
+
+.filterButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.filterButton span {
+  color: inherit;
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+.filterButton:hover {
+  color: #fff;
+}
+
+.filterButton.filterActive {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.notificationList {
+  display: flex;
+  min-height: 120px;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  padding: 4px 12px 14px;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-width: thin;
+}
+
+.messageCard {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: default;
+  backdrop-filter: blur(20px);
+  transition: transform 220ms ease-out, border-color 220ms ease-out, background 220ms ease-out;
+}
+
+.messageCard:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.19);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.messageCard:active {
+  transform: scale(0.99);
+}
+
+.messageUnread {
+  border-color: rgba(216, 180, 254, 0.17);
+}
+
+.notificationSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.notificationPath {
+  transition: stroke 220ms ease;
+}
+
+.messageCard:hover .notificationPath {
+  stroke: rgba(255, 255, 255, 0.25);
+}
+
+.messageContent {
+  position: relative;
+  display: flex;
+  min-height: 98px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 12px;
+}
+
+.messageAvatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-top: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(10px);
+}
+
+.messageBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.messageHeading {
+  display: flex;
+  min-height: 18px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.messageTitle {
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.messageTime {
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.47);
+  font-size: 10px;
+}
+
+.messageText {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.messageTextExpanded {
+  display: block;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.messageDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.43);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.messageActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+}
+
+.readMoreButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d8b4fe;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.readMoreButton:hover {
+  color: #f3e8ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.unreadLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #e9d5ff;
+  font-size: 9px;
+}
+
+.unreadLabel span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c084fc;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.45);
+}
+
+.deleteButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.deleteButton:hover {
+  border-color: rgba(248, 113, 113, 0.18);
+  background: rgba(248, 113, 113, 0.09);
+  color: #fca5a5;
+}
+
+.emptyState {
+  display: flex;
+  min-height: 190px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  color: rgba(255, 255, 255, 0.47);
+  text-align: center;
+}
+
+.emptyState strong {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.emptyState > span:last-child {
+  max-width: 230px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.emptyIcon {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 4px;
+}
+
+.panelFooter {
+  padding: 10px 15px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.37);
+  font-size: 10px;
+  text-align: center;
+}
+
+@keyframes notificationPanel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .notificationPanel {
+    position: fixed;
+    top: 64px;
+    right: 12px;
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 78px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notificationPanel,
+  .messageCard,
+  .notificationButton,
+  .filterButton,
+  .deleteButton {
+    animation: none;
+    transition: none;
   }
 }

@@ -3,6 +3,19 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNotification } from '@/context/NotificationContext';
+
+function isInsideQuietHours(preferences) {
+  if (!preferences.quietHours) return false;
+  const [startHour, startMinute] = preferences.quietHoursStart.split(':').map(Number);
+  const [endHour, endMinute] = preferences.quietHoursEnd.split(':').map(Number);
+  const now = new Date();
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  const start = startHour * 60 + startMinute;
+  const end = endHour * 60 + endMinute;
+  if (start === end) return true;
+  if (start < end) return minutesNow >= start && minutesNow < end;
+  return minutesNow >= start || minutesNow < end;
+}
 import api from '@/services/api';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -43,6 +56,11 @@ export default function StudyProgressTracker() {
     studyReminderSchedule: '18:00',
     studyRemindersEnabled: true,
     notificationSound: true,
+    notifications: true,
+    quietHours: false,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+    browserNotifications: false,
     learningGoals: '',
     aiReminderFrequency: 'daily',
     aiWeakTopics: '',
@@ -57,9 +75,15 @@ export default function StudyProgressTracker() {
 
     let active = true;
     const notify = (message) => {
+      if (!preferencesRef.current.notifications) return;
+      if (isInsideQuietHours(preferencesRef.current)) return;
       addNotification(message, 'success', 12_000);
       if (preferencesRef.current.notificationSound) playReminderSound();
-      if ('Notification' in window && window.Notification.permission === 'granted') {
+      if (
+        preferencesRef.current.browserNotifications
+        && 'Notification' in window
+        && window.Notification.permission === 'granted'
+      ) {
         try {
           new window.Notification('MindBridge Study Reminder', { body: message });
         } catch (error) {
@@ -88,6 +112,11 @@ export default function StudyProgressTracker() {
         studyReminderSchedule: progress.study_reminder_schedule || preferencesRef.current.studyReminderSchedule,
         studyRemindersEnabled: progress.study_reminders_enabled ?? preferencesRef.current.studyRemindersEnabled,
         notificationSound: progress.notification_sound ?? preferencesRef.current.notificationSound,
+        notifications: progress.notification_preferences?.notifications ?? preferencesRef.current.notifications,
+        quietHours: progress.notification_preferences?.quietHours ?? preferencesRef.current.quietHours,
+        quietHoursStart: progress.notification_preferences?.quietHoursStart ?? preferencesRef.current.quietHoursStart,
+        quietHoursEnd: progress.notification_preferences?.quietHoursEnd ?? preferencesRef.current.quietHoursEnd,
+        browserNotifications: progress.notification_preferences?.browserNotifications ?? preferencesRef.current.browserNotifications,
         learningGoals: progress.learning_goal ?? preferencesRef.current.learningGoals,
         aiReminderFrequency: progress.ai_reminder_frequency || preferencesRef.current.aiReminderFrequency,
         aiWeakTopics: progress.ai_weak_topics ?? preferencesRef.current.aiWeakTopics,
@@ -184,7 +213,11 @@ export default function StudyProgressTracker() {
 
     const onPreferencesUpdated = (event) => {
       if (event.detail) {
-        preferencesRef.current = { ...preferencesRef.current, ...event.detail };
+        preferencesRef.current = {
+          ...preferencesRef.current,
+          ...event.detail,
+          ...(event.detail.notificationPreferences || {}),
+        };
       }
     };
 

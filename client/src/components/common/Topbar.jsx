@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, Zap, Trophy } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import api from '@/services/api'
 import NotificationBell from './NotificationBell'
+import PaymentButton from './PaymentButton'
 import { initials, avatarColor } from '@/lib/helpers'
 import { ROUTES } from '@/lib/constants'
 
@@ -12,9 +14,45 @@ export default function Topbar({ sidebarWidth = 240, hideSearch = false }) {
   const { user } = useAuth()
   const router = useRouter()
   const [query, setQuery] = useState('')
+  const [progressMetrics, setProgressMetrics] = useState(null)
 
-  const streak = user?.streak    || 0
-  const level  = user?.level     ?? 0
+  useEffect(() => {
+    if (!user?.id) return undefined
+
+    let active = true
+    const refreshProgress = async () => {
+      try {
+        const response = await api.get('/student/activity-metrics')
+        if (response.error || !response.data) {
+          throw new Error(response.message || 'Could not load current progress.')
+        }
+        if (active) {
+          setProgressMetrics({
+            streak: response.data.currentStreak ?? 0,
+            level: response.data.level ?? user.level ?? 0,
+          })
+        }
+      } catch (error) {
+        if (active) console.error('Could not refresh navbar progress:', error)
+      }
+    }
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshProgress()
+    }
+
+    refreshProgress()
+    const refreshTimer = window.setInterval(refreshProgress, 60_000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      active = false
+      window.clearInterval(refreshTimer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
+  }, [user?.id, user?.level])
+
+  const streak = progressMetrics?.streak ?? user?.streak ?? 0
+  const level = progressMetrics?.level ?? user?.level ?? 0
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -67,6 +105,7 @@ export default function Topbar({ sidebarWidth = 240, hideSearch = false }) {
       </div>
 
       {/* Notifications */}
+      <PaymentButton />
       <NotificationBell />
 
       {/* Avatar */}

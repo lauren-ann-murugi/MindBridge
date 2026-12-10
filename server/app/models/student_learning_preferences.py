@@ -13,4 +13,5 @@ class StudentLearningPreferences(db.Model):
     study_reminder_schedule = db.Column(db.String(8), nullable=False, default='18:00')
     study_reminders_enabled = db.Column(db.Boolean, nullable=False, default=True)
     notification_sound = db.Column(db.Boolean, nullable=False, default=True)
+    notification_preferences = db.Column(db.Text, nullable=False, default='{}')
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

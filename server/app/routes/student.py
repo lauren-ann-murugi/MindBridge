@@ -279,6 +279,7 @@ from app.models.student_social_preferences import SOCIAL_PREFERENCE_DEFAULTS
 from datetime import date, datetime, timedelta, timezone
 import uuid
 import re
+import json
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
 from . import student_bp
@@ -390,10 +391,42 @@ def _learning_preferences_for(user_id):
         'study_reminder_schedule': '18:00',
         'study_reminders_enabled': True,
         'notification_sound': True,
+        'notification_preferences': '{}',
     }
+
+NOTIFICATION_PREFERENCE_DEFAULTS = {
+    'notifications': True,
+    'assignmentAlerts': True,
+    'battleInvitations': True,
+    'streakWarnings': True,
+    'resourceNotifications': True,
+    'systemAlerts': True,
+    'emailNotifications': True,
+    'notificationSound': True,
+    'quietHours': False,
+    'quietHoursStart': '22:00',
+    'quietHoursEnd': '07:00',
+    'notificationDigest': 'instant',
+    'browserNotifications': False,
+}
+
+def _notification_preferences_for(preferences):
+    raw = (
+        preferences['notification_preferences']
+        if isinstance(preferences, dict)
+        else getattr(preferences, 'notification_preferences', '{}')
+    )
+    try:
+        saved = json.loads(raw or '{}')
+    except (TypeError, json.JSONDecodeError):
+        saved = {}
+    return {**NOTIFICATION_PREFERENCE_DEFAULTS, **(
+        saved if isinstance(saved, dict) else {}
+    )}
 
 def _study_activity_payload(user_id, study_date, seconds_studied):
     preferences = _learning_preferences_for(user_id)
+    notification_preferences = _notification_preferences_for(preferences)
     ai_twin_preferences = AITwinPreferences.query.get(user_id)
     ai_twin_values = ai_twin_preferences.to_dict() if ai_twin_preferences else AI_TWIN_DEFAULTS
     target_minutes = (
@@ -431,6 +464,7 @@ def _study_activity_payload(user_id, study_date, seconds_studied):
         ),
         'ai_reminder_frequency': ai_twin_values['aiReminderFrequency'],
         'ai_weak_topics': ai_twin_values['aiWeakTopics'],
+        'notification_preferences': notification_preferences,
     }
 
 
@@ -580,6 +614,7 @@ def activity_metrics():
         'currentStreak': current_streak,
         'longestStreak': longest_streak,
         'xp': user.xp or 0,
+        'level': user.level or 0,
         'battlesCompleted': len(battle_results),
         'battleWins': sum(result.outcome == 'win' for result in battle_results),
         'battleLosses': sum(result.outcome == 'loss' for result in battle_results),
@@ -888,6 +923,37 @@ def student_settings():
                     return jsonify({'error': f'{field} must be true or false'}), 400
                 learning_preference_values[field] = data[field]
 
+        if 'notificationPreferences' in data:
+            notification_preferences = data['notificationPreferences']
+            if not isinstance(notification_preferences, dict):
+                return jsonify({'error': 'notificationPreferences must be an object'}), 400
+            allowed_boolean_fields = {
+                'notifications', 'assignmentAlerts', 'battleInvitations', 'streakWarnings',
+                'resourceNotifications', 'systemAlerts', 'emailNotifications',
+                'notificationSound', 'quietHours', 'browserNotifications',
+            }
+            normalized_preferences = {}
+            for field in allowed_boolean_fields:
+                if field in notification_preferences:
+                    if not isinstance(notification_preferences[field], bool):
+                        return jsonify({'error': f'{field} must be true or false'}), 400
+                    normalized_preferences[field] = notification_preferences[field]
+            for field in ('quietHoursStart', 'quietHoursEnd'):
+                if field in notification_preferences:
+                    value = notification_preferences[field]
+                    if not isinstance(value, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', value):
+                        return jsonify({'error': f'{field} must be a valid 24-hour time'}), 400
+                    normalized_preferences[field] = value
+            if 'notificationDigest' in notification_preferences:
+                digest = notification_preferences['notificationDigest']
+                if digest not in {'instant', 'daily'}:
+                    return jsonify({'error': 'notificationDigest must be instant or daily'}), 400
+                normalized_preferences['notificationDigest'] = digest
+            learning_preference_values['notificationPreferences'] = json.dumps(
+                {**NOTIFICATION_PREFERENCE_DEFAULTS, **normalized_preferences},
+                sort_keys=True,
+            )
+
         full_name = data.get('name') or data.get('full_name')
         institution = data.get('institution')
         major = (
@@ -968,6 +1034,7 @@ def student_settings():
                     'studyReminderSchedule': 'study_reminder_schedule',
                     'studyRemindersEnabled': 'study_reminders_enabled',
                     'notificationSound': 'notification_sound',
+                    'notificationPreferences': 'notification_preferences',
                 }
                 for field, value in learning_preference_values.items():
                     setattr(preferences, preference_fields[field], value)
@@ -1014,6 +1081,7 @@ def student_settings():
     enrolled_courses_data = [_serialize_student_course(course) for course in enrolled_courses]
     learning_preferences = _learning_preferences_for(user.id)
     preference_value = lambda key: learning_preferences[key] if isinstance(learning_preferences, dict) else getattr(learning_preferences, key)
+    notification_preferences = _notification_preferences_for(learning_preferences)
     ai_twin_preferences = AITwinPreferences.query.get(user.id)
 
     return jsonify({
@@ -1030,6 +1098,7 @@ def student_settings():
         'studyReminderSchedule': preference_value('study_reminder_schedule'),
         'studyRemindersEnabled': preference_value('study_reminders_enabled'),
         'notificationSound': preference_value('notification_sound'),
+        'notificationPreferences': notification_preferences,
         **(ai_twin_preferences.to_dict() if ai_twin_preferences else AI_TWIN_DEFAULTS),
         **_social_preferences_for(user.id),
         'level': user.level or 0,

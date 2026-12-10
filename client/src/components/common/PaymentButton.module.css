@@ -1,0 +1,83 @@
+/*
+ * From Uiverse.io by Creatlydev - https://uiverse.io/Creatlydev/pretty-grasshopper-57
+ * MIT License, Copyright (c) Creatlydev (Samir Yangua Ruiz)
+ */
+
+.paymentButton {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1.5rem;
+  background: #fff;
+  color: #121212;
+  box-shadow: 10px 10px 20px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.paymentButton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.paymentDecor {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: var(--payment-button-color);
+  transform: translateX(-100%);
+  transition: transform 300ms ease;
+}
+
+.paymentContent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.paymentIcon {
+  display: grid;
+  width: 42px;
+  height: 36px;
+  place-items: center;
+  background: var(--payment-button-color);
+}
+
+.paymentText {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 150px;
+  padding: 2px 15px 2px 9px;
+  color: #121212;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  transition: color 200ms ease;
+}
+
+.paymentButton:hover .paymentText,
+.paymentButton:focus-visible .paymentText {
+  color: #fff;
+}
+
+.paymentButton:hover .paymentDecor,
+.paymentButton:focus-visible .paymentDecor {
+  transform: translateX(0);
+}
+
+@media (max-width: 560px) {
+  .paymentText {
+    max-width: 75px;
+    padding-right: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paymentDecor,
+  .paymentText {
+    transition: none;
+  }
+}

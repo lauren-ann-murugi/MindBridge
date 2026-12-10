@@ -277,9 +277,11 @@ import api from '@/services/api';
 import ShredButton from '@/components/common/ShredButton';
 import ActivityProgressRing from '@/components/common/ActivityProgressRing';
 import SecuritySettingsPanel from '@/components/common/SecuritySettingsPanel';
+import { useNotification } from '@/context/NotificationContext';
 
 export default function StudentSettings() {
   const { user: authUser, loading: authLoading } = useAuth();
+  const { notifications, unreadCount, markAllRead, clearAll } = useNotification();
   const [activeTab, setActiveTab] = useState('general');
   const [profileDetailsEditableAt, setProfileDetailsEditableAt] = useState(null);
   const [profileDetailsLocked, setProfileDetailsLocked] = useState(false);
@@ -322,6 +324,10 @@ export default function StudentSettings() {
     systemAlerts: true,
     emailNotifications: true,
     quietHours: false,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+    notificationDigest: 'instant',
+    browserNotifications: false,
     notificationSound: true,
     soundEffects: true,
     aiAssistanceLevel: 'balanced',
@@ -379,6 +385,7 @@ export default function StudentSettings() {
   const [pinSearchLoading, setPinSearchLoading] = useState(false);
   const [pinActionUserId, setPinActionUserId] = useState(null);
   const [pinnedUsersLoading, setPinnedUsersLoading] = useState(true);
+  const [showPinnedAccounts, setShowPinnedAccounts] = useState(true);
 
   const [metrics, setMetrics] = useState({
     hoursSpent: 0,
@@ -629,15 +636,19 @@ export default function StudentSettings() {
           loginAlerts: data.loginAlerts ?? true,
           recoveryEmail: data.recoveryEmail || '',
           aiTwinName: data.aiTwinName || 'MindBridge Twin',
-          notifications: data.notifications ?? true,
-          assignmentAlerts: data.assignmentAlerts ?? true,
-          battleInvitations: data.battleInvitations ?? true,
-          streakWarnings: data.streakWarnings ?? true,
-          resourceNotifications: data.resourceNotifications ?? true,
-          systemAlerts: data.systemAlerts ?? true,
-          emailNotifications: data.emailNotifications ?? true,
-          quietHours: data.quietHours ?? false,
-          notificationSound: data.notificationSound ?? true,
+          notifications: data.notificationPreferences?.notifications ?? data.notifications ?? true,
+          assignmentAlerts: data.notificationPreferences?.assignmentAlerts ?? data.assignmentAlerts ?? true,
+          battleInvitations: data.notificationPreferences?.battleInvitations ?? data.battleInvitations ?? true,
+          streakWarnings: data.notificationPreferences?.streakWarnings ?? data.streakWarnings ?? true,
+          resourceNotifications: data.notificationPreferences?.resourceNotifications ?? data.resourceNotifications ?? true,
+          systemAlerts: data.notificationPreferences?.systemAlerts ?? data.systemAlerts ?? true,
+          emailNotifications: data.notificationPreferences?.emailNotifications ?? data.emailNotifications ?? true,
+          quietHours: data.notificationPreferences?.quietHours ?? data.quietHours ?? false,
+          quietHoursStart: data.notificationPreferences?.quietHoursStart || '22:00',
+          quietHoursEnd: data.notificationPreferences?.quietHoursEnd || '07:00',
+          notificationDigest: data.notificationPreferences?.notificationDigest || 'instant',
+          browserNotifications: data.notificationPreferences?.browserNotifications ?? false,
+          notificationSound: data.notificationPreferences?.notificationSound ?? data.notificationSound ?? true,
           soundEffects: data.soundEffects ?? true,
           aiAssistanceLevel: data.aiAssistanceLevel || 'balanced',
           aiPersonality: data.aiPersonality || 'patient',
@@ -918,6 +929,21 @@ export default function StudentSettings() {
     try {
       const payload = {
         ...formData,
+        notificationPreferences: {
+          notifications: formData.notifications,
+          assignmentAlerts: formData.assignmentAlerts,
+          battleInvitations: formData.battleInvitations,
+          streakWarnings: formData.streakWarnings,
+          resourceNotifications: formData.resourceNotifications,
+          systemAlerts: formData.systemAlerts,
+          emailNotifications: formData.emailNotifications,
+          notificationSound: formData.notificationSound,
+          quietHours: formData.quietHours,
+          quietHoursStart: formData.quietHoursStart,
+          quietHoursEnd: formData.quietHoursEnd,
+          notificationDigest: formData.notificationDigest,
+          browserNotifications: formData.browserNotifications,
+        },
         socialLinks,
         major: formData.courseOfStudy,
         preferredCourses: formData.preferredCourses,
@@ -937,10 +963,18 @@ export default function StudentSettings() {
           notificationSound: formData.notificationSound,
           aiReminderFrequency: formData.aiReminderFrequency,
           aiWeakTopics: formData.aiWeakTopics,
+          notificationPreferences: {
+            notifications: formData.notifications,
+            notificationSound: formData.notificationSound,
+            quietHours: formData.quietHours,
+            quietHoursStart: formData.quietHoursStart,
+            quietHoursEnd: formData.quietHoursEnd,
+            browserNotifications: formData.browserNotifications,
+          },
         },
       }));
       if (
-        formData.studyRemindersEnabled
+        (formData.studyRemindersEnabled || formData.browserNotifications)
         && 'Notification' in window
         && window.Notification.permission === 'default'
       ) {
@@ -1490,7 +1524,7 @@ export default function StudentSettings() {
                                 </button>
                                 <button type="button" disabled={socialActionDisabled} onClick={() => handleSocialAction('block', user.id)} style={{ ...secondaryBtnStyle, padding: '7px 10px', opacity: socialActionDisabled ? 0.6 : 1 }}>Block</button>
                                 <button type="button" disabled={pinActionUserId === user.id} onClick={() => handleTogglePin(user)} style={{ ...secondaryBtnStyle, padding: '7px 10px', color: isPinned ? '#f9a8d4' : '#fff', opacity: pinActionUserId === user.id ? 0.6 : 1 }}>
-                                  {pinActionUserId === user.id ? 'Saving...' : isPinned ? 'Unpin' : 'Pin'}
+                                  {pinActionUserId === user.id ? 'Saving...' : isPinned ? 'Unpin account' : 'Pin account'}
                                 </button>
                               </div>
                             </div>
@@ -1502,14 +1536,25 @@ export default function StudentSettings() {
                       <p style={{ margin: '12px 0 0', color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>No learner accounts found.</p>
                     )}
                     <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-                      <h4 style={{ margin: '0 0 12px', color: '#fff', fontSize: 13 }}>
-                        Pinned Accounts ({pinnedUsers.length})
-                      </h4>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+                        <h4 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, color: '#fff', fontSize: 13 }}>
+                          Pinned Accounts
+                          <span style={{ color: '#e9d5ff', fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{pinnedUsers.length}</span>
+                        </h4>
+                        <button
+                          type="button"
+                          disabled={pinnedUsers.length === 0}
+                          onClick={() => setShowPinnedAccounts(current => !current)}
+                          style={{ ...secondaryBtnStyle, padding: '7px 10px', fontSize: 12, opacity: pinnedUsers.length === 0 ? 0.45 : 1, cursor: pinnedUsers.length === 0 ? 'not-allowed' : 'pointer' }}
+                        >
+                          {showPinnedAccounts ? 'Less' : 'More'}
+                        </button>
+                      </div>
                       {pinnedUsersLoading ? (
                         <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>Loading pinned accounts...</span>
                       ) : pinnedUsers.length === 0 ? (
                         <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>No pinned accounts yet.</span>
-                      ) : (
+                      ) : showPinnedAccounts ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                           {pinnedUsers.map(user => (
                             <div key={user.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, background: '#19191d' }}>
@@ -1520,7 +1565,7 @@ export default function StudentSettings() {
                             </div>
                           ))}
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                   {socialError && (
@@ -1929,21 +1974,76 @@ export default function StudentSettings() {
               {activeTab === 'notifications' && (
                 <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                   <div style={cardStyle}>
-                    <h3 style={cardHeaderStyle}>Alert Preferences</h3>
-                    <ToggleRow label="Study Reminders" description="Receive your scheduled reminder and daily target achievement alert." checked={formData.studyRemindersEnabled} onChange={value => handleChange('studyRemindersEnabled', value)} />
-                    <ToggleRow label="Assignment and Deadline Alerts" description="Stay ahead of upcoming coursework." checked={formData.assignmentAlerts} onChange={value => handleChange('assignmentAlerts', value)} />
-                    <ToggleRow label="Battle Invitations" description="Get notified when learners invite you to a battle." checked={formData.battleInvitations} onChange={value => handleChange('battleInvitations', value)} />
-                    <ToggleRow label="Streak Warnings" description="Receive a reminder before your streak is at risk." checked={formData.streakWarnings} onChange={value => handleChange('streakWarnings', value)} />
-                    <ToggleRow label="New Resource Notifications" description="Know when useful course resources are available." checked={formData.resourceNotifications} onChange={value => handleChange('resourceNotifications', value)} />
-                    <ToggleRow label="System and Maintenance Alerts" description="Receive important service updates." checked={formData.systemAlerts} onChange={value => handleChange('systemAlerts', value)} />
-                    <ToggleRow label="Email Notifications" description="Receive selected alerts by email." checked={formData.emailNotifications} onChange={value => handleChange('emailNotifications', value)} />
-                    <ToggleRow label="Notification Sounds" description="Play sounds for in-app notifications and battle events." checked={formData.notificationSound} onChange={value => handleChange('notificationSound', value)} />
-                    <ToggleRow label="Quiet Hours" description="Pause non-essential notifications during your quiet schedule." checked={formData.quietHours} onChange={value => handleChange('quietHours', value)} />
-                    <ToggleRow label="Battle Sound Effects" description="Play audio indicators during battle countdowns." checked={formData.soundEffects} onChange={value => handleChange('soundEffects', value)} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 4 }}>
+                      <div>
+                        <h3 style={{ ...cardHeaderStyle, marginBottom: 6 }}>Notification preferences</h3>
+                        <p style={{ margin: 0, color: 'rgba(255,255,255,0.42)', fontSize: 12, lineHeight: 1.5 }}>
+                          Choose what MindBridge should tell you and where you want to receive it.
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleRow label="Enable notifications" description="Master switch for in-app study, activity, and platform alerts." checked={formData.notifications} onChange={value => handleChange('notifications', value)} />
+                  </div>
+                  <div style={cardStyle}>
+                    <h3 style={cardHeaderStyle}>Alerts</h3>
+                    <ToggleRow label="Study reminders" description="Scheduled reminders and confirmation when you reach your daily target." checked={formData.studyRemindersEnabled} onChange={value => handleChange('studyRemindersEnabled', value)} />
+                    <ToggleRow label="Assignments and deadlines" description="Upcoming work, due-date changes, and overdue task reminders." checked={formData.assignmentAlerts} onChange={value => handleChange('assignmentAlerts', value)} />
+                    <ToggleRow label="Battle invitations" description="Direct challenges and invitations from other learners." checked={formData.battleInvitations} onChange={value => handleChange('battleInvitations', value)} />
+                    <ToggleRow label="Streak protection" description="A useful warning before your learning streak is at risk." checked={formData.streakWarnings} onChange={value => handleChange('streakWarnings', value)} />
+                    <ToggleRow label="New learning resources" description="Relevant course content and newly available resources." checked={formData.resourceNotifications} onChange={value => handleChange('resourceNotifications', value)} />
+                    <ToggleRow label="Service announcements" description="Maintenance windows, account notices, and important updates." checked={formData.systemAlerts} onChange={value => handleChange('systemAlerts', value)} />
+                  </div>
+                  <div style={cardStyle}>
+                    <h3 style={cardHeaderStyle}>Delivery</h3>
+                    <ToggleRow label="Browser notifications" description="Show system notifications when your browser is open." checked={formData.browserNotifications} onChange={value => handleChange('browserNotifications', value)} />
+                    <ToggleRow label="Email notifications" description="Send selected important alerts to your account email." checked={formData.emailNotifications} onChange={value => handleChange('emailNotifications', value)} />
+                    <ToggleRow label="Notification sounds" description="Play a subtle sound for study and activity alerts." checked={formData.notificationSound} onChange={value => handleChange('notificationSound', value)} />
+                    <ToggleRow label="Battle sound effects" description="Keep audio cues available during battle countdowns." checked={formData.soundEffects} onChange={value => handleChange('soundEffects', value)} />
+                    <SettingField label="Notification timing">
+                      <select value={formData.notificationDigest} onChange={e => handleChange('notificationDigest', e.target.value)} style={inputStyle}>
+                        <option value="instant">Send as they happen</option>
+                        <option value="daily">One daily summary</option>
+                      </select>
+                    </SettingField>
+                  </div>
+                  <div style={cardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+                      <div>
+                        <h3 style={{ ...cardHeaderStyle, marginBottom: 6 }}>Quiet hours</h3>
+                        <p style={{ margin: 0, color: 'rgba(255,255,255,0.42)', fontSize: 12, lineHeight: 1.5 }}>
+                          Delay non-essential alerts during a time you choose.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={formData.quietHours}
+                        onChange={e => handleChange('quietHours', e.target.checked)}
+                        aria-label="Enable quiet hours"
+                        style={{ width: 18, height: 18, accentColor: '#fff', cursor: 'pointer', marginTop: 2 }}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, marginTop: 16 }}>
+                      <SettingField label="Start time">
+                        <input type="time" value={formData.quietHoursStart} onChange={e => handleChange('quietHoursStart', e.target.value)} disabled={!formData.quietHours} style={{ ...inputStyle, opacity: formData.quietHours ? 1 : 0.55 }} />
+                      </SettingField>
+                      <SettingField label="End time">
+                        <input type="time" value={formData.quietHoursEnd} onChange={e => handleChange('quietHoursEnd', e.target.value)} disabled={!formData.quietHours} style={{ ...inputStyle, opacity: formData.quietHours ? 1 : 0.55 }} />
+                      </SettingField>
+                    </div>
                   </div>
                   <div style={cardStyle}>
                     <h3 style={cardHeaderStyle}>Notification History</h3>
-                    <div style={{ display: 'flex', gap: 10 }}><button type="button" onClick={() => setStatusMessage('All notifications marked as read.')} style={secondaryBtnStyle}>Mark All as Read</button><button type="button" onClick={() => setStatusMessage('Notification history cleared.')} style={secondaryBtnStyle}>Clear History</button></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <p style={{ margin: 0, color: 'rgba(255,255,255,0.48)', fontSize: 12 }}>
+                        {notifications.length === 0
+                          ? 'No notification history.'
+                          : `${notifications.length} notification${notifications.length === 1 ? '' : 's'} · ${unreadCount} unread`}
+                      </p>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" disabled={unreadCount === 0} onClick={() => { markAllRead(); setStatusMessage('All notifications marked as read.'); setTimeout(() => setStatusMessage(''), 3000); }} style={{ ...secondaryBtnStyle, opacity: unreadCount === 0 ? 0.45 : 1 }}>Mark all as read</button>
+                        <button type="button" disabled={notifications.length === 0} onClick={() => { clearAll(); setStatusMessage('Notification history cleared.'); setTimeout(() => setStatusMessage(''), 3000); }} style={{ ...secondaryBtnStyle, opacity: notifications.length === 0 ? 0.45 : 1 }}>Clear history</button>
+                      </div>
+                    </div>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <button type="submit" style={{ ...primaryBtnStyle, background: ' #FFFBFD ', color: '#000' }}>Save Preferences</button>
@@ -2318,27 +2418,37 @@ function SettingField({ label, description, children }) {
 }
 
 function SocialListSection({ title, count, description, emptyMessage, children }) {
+  const [expanded, setExpanded] = useState(count > 0);
+
   return (
-    <details open={count > 0} style={{ border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, background: '#151519', overflow: 'hidden' }}>
-      <summary style={{ cursor: 'pointer', padding: '14px 16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <span style={{ display: 'block', color: '#f4f4f5', fontSize: 13, fontWeight: 600 }}>{title}</span>
-            <span style={{ display: 'block', marginTop: 4, color: 'rgba(255,255,255,0.45)', fontSize: 11, lineHeight: 1.4 }}>
-              {count > 0 ? description : emptyMessage}
-            </span>
-          </div>
-          <span style={{ display: 'grid', minWidth: 28, height: 28, placeItems: 'center', padding: '0 7px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 20, color: count > 0 ? '#e9d5ff' : 'rgba(255,255,255,0.55)', background: count > 0 ? 'rgba(167,139,250,0.12)' : 'rgba(255,255,255,0.03)', fontSize: 12, fontWeight: 600 }}>
-            {count}
+    <section style={{ border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, background: '#151519', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+        <div style={{ minWidth: 0 }}>
+          <span style={{ display: 'block', color: '#f4f4f5', fontSize: 13, fontWeight: 600 }}>{title}</span>
+          <span style={{ display: 'block', marginTop: 4, color: 'rgba(255,255,255,0.45)', fontSize: 11, lineHeight: 1.4 }}>
+            {count > 0 ? description : emptyMessage}
           </span>
         </div>
-      </summary>
-      {count > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <span style={{ display: 'grid', minWidth: 34, height: 34, placeItems: 'center', padding: '0 8px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 20, color: count > 0 ? '#e9d5ff' : 'rgba(255,255,255,0.75)', background: count > 0 ? 'rgba(167,139,250,0.12)' : 'rgba(255,255,255,0.03)', fontSize: 18, fontWeight: 800 }}>
+            {count}
+          </span>
+          <button
+            type="button"
+            disabled={count === 0}
+            onClick={() => setExpanded(current => !current)}
+            style={{ ...secondaryBtnStyle, padding: '7px 9px', fontSize: 11, opacity: count === 0 ? 0.45 : 1, cursor: count === 0 ? 'not-allowed' : 'pointer' }}
+          >
+            {expanded ? 'Less' : 'More'}
+          </button>
+        </div>
+      </div>
+      {count > 0 && expanded && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 12px 12px' }}>
           {children}
         </div>
       )}
-    </details>
+    </section>
   );
 }
 

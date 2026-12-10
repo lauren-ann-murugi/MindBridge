@@ -40,6 +40,7 @@ from .account_security import (
 from .ai_twin_preferences import AITwinPreferences
 from .student_social_preferences import StudentSocialPreferences
 from .student_social_relation import StudentSocialRelation
+from .payment_transaction import PaymentTransaction
 
 __all__ = [
     'User', 'Course', 'Unit', 'Lesson', 'Assignment', 'Submission', 'Resource',
@@ -50,5 +51,6 @@ __all__ = [
     'StudentBattleResult', 'StudentQuizAttempt', 'StudentActivityPreferences',
     'UserPin', 'SessionHistory', 'RevokedToken', 'AccountSecurity',
     'EmailVerification', 'LoginChallenge', 'LoginSession', 'PasswordResetChallenge',
-    'AITwinPreferences', 'StudentSocialPreferences', 'StudentSocialRelation'
+    'AITwinPreferences', 'StudentSocialPreferences', 'StudentSocialRelation',
+    'PaymentTransaction'
 ]

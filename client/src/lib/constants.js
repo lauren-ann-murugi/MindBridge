@@ -100,6 +100,7 @@ export const ROUTES = {
   AI_TWIN:     '/student/ai-twin',
   REVISION:    '/student/revision',
   SETTINGS:    '/student/settings',
+  PAYMENTS:    '/student/payments',
   SUPPORT:     '/student/support',
 
   // Admin Section Nesting paths matching physical App folder locations

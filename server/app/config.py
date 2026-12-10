@@ -21,6 +21,21 @@ class Config:
     SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD')
     SMTP_FROM_EMAIL = os.environ.get('SMTP_FROM_EMAIL')
     SMTP_USE_SSL = os.environ.get('SMTP_USE_SSL', 'false').lower() in {'1', 'true', 'yes'}
+    PAYMENT_MODE = os.environ.get('PAYMENT_MODE', 'test').lower()
+    PAYMENT_CLIENT_URL = os.environ.get('PAYMENT_CLIENT_URL', 'http://localhost:3000').rstrip('/')
+    STRIPE_SECRET_KEY = os.environ.get('STRIPE_SECRET_KEY')
+    STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET')
+    PAYPAL_CLIENT_ID = os.environ.get('PAYPAL_CLIENT_ID')
+    PAYPAL_CLIENT_SECRET = os.environ.get('PAYPAL_CLIENT_SECRET')
+    PAYPAL_WEBHOOK_ID = os.environ.get('PAYPAL_WEBHOOK_ID')
+    PAYPAL_BIWEEKLY_PLAN_ID = os.environ.get('PAYPAL_BIWEEKLY_PLAN_ID')
+    PAYPAL_MONTHLY_PLAN_ID = os.environ.get('PAYPAL_MONTHLY_PLAN_ID')
+    PAYPAL_YEARLY_PLAN_ID = os.environ.get('PAYPAL_YEARLY_PLAN_ID')
+    MPESA_CONSUMER_KEY = os.environ.get('MPESA_CONSUMER_KEY')
+    MPESA_CONSUMER_SECRET = os.environ.get('MPESA_CONSUMER_SECRET')
+    MPESA_SHORTCODE = os.environ.get('MPESA_SHORTCODE')
+    MPESA_PASSKEY = os.environ.get('MPESA_PASSKEY')
+    MPESA_CALLBACK_URL = os.environ.get('MPESA_CALLBACK_URL')
 
     @property
     def SQLALCHEMY_DATABASE_URI(self):

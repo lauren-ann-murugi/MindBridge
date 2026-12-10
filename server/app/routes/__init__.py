@@ -10,6 +10,7 @@ battles_bp = Blueprint('battles', __name__)
 library_bp = Blueprint('library', __name__)
 revision_bp = Blueprint('revision', __name__)
 ai_twin_bp = Blueprint('ai_twin', __name__)
+payments_bp = Blueprint('payments', __name__)
 
 # Load route files down here safely to bypass structural circular dependency limits
 from . import auth
@@ -21,3 +22,4 @@ from . import battles
 from . import library
 from . import revision
 from . import ai_twin
+from . import payments

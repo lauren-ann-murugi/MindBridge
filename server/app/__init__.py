@@ -135,7 +135,7 @@ def create_app(config_name='development'):
     }})
     
     with app.app_context():
-        from .routes import auth_bp, student_bp, courses_bp, admin_bp, team_rooms_bp, battles_bp, library_bp, revision_bp, ai_twin_bp
+        from .routes import auth_bp, student_bp, courses_bp, admin_bp, team_rooms_bp, battles_bp, library_bp, revision_bp, ai_twin_bp, payments_bp
         from . import models
         from .models import AccountSecurity, LoginSession, RevokedToken, User
 
@@ -173,6 +173,7 @@ def create_app(config_name='development'):
         app.register_blueprint(library_bp, url_prefix='/api/library')
         app.register_blueprint(revision_bp, url_prefix='/api/revision')
         app.register_blueprint(ai_twin_bp, url_prefix='/api')
+        app.register_blueprint(payments_bp, url_prefix='/api/payments')
 
         @app.route('/', methods=['GET'])
         def health_check():
@@ -195,5 +196,15 @@ def create_app(config_name='development'):
             return '', 204
         
         db.create_all()
+        if db.engine.url.get_backend_name() == 'sqlite':
+            columns = db.session.execute(
+                db.text("PRAGMA table_info(student_learning_preferences)")
+            ).fetchall()
+            if columns and 'notification_preferences' not in {column[1] for column in columns}:
+                db.session.execute(db.text(
+                    "ALTER TABLE student_learning_preferences "
+                    "ADD COLUMN notification_preferences TEXT NOT NULL DEFAULT '{}'"
+                ))
+                db.session.commit()
         
     return app
